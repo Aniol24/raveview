@@ -14,14 +14,12 @@ export default async function ProfilePage() {
 
   const user = userRes.data.user
 
-  // Load your own profile
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, username, display_name, avatar_url, created_at, followers_count, following_count")
     .eq("id", user.id)
     .maybeSingle()
 
-  // Load your reviews
   const { data: reviews } = await supabase
     .from("reviews")
     .select("id, rating, comment, created_at, set_id")
@@ -30,7 +28,6 @@ export default async function ProfilePage() {
 
   const safeReviews = reviews ?? []
 
-  // Load sets referenced by those reviews
   let setsById: Record<string, any> = {}
 
   if (safeReviews.length > 0) {

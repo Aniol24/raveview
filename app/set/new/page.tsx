@@ -46,7 +46,6 @@ export default function NewSetPage() {
     defaultValues: { url: "" },
   })
 
-  // 🔒 CLIENT-SIDE PROTECTION
   useEffect(() => {
     async function checkAdmin() {
       const { data: { user } } = await supabaseBrowser.auth.getUser()

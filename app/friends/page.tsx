@@ -11,12 +11,10 @@ export const dynamic = "force-dynamic"
 export default async function FriendsPage() {
   const supabase = await supabaseServer()
 
-  // Auth check
   const { data: userRes } = await supabase.auth.getUser()
   if (!userRes?.user) redirect("/login")
   const user = userRes.user
 
-  // Load who I follow
   const { data: follows } = await supabase
     .from("follows")
     .select("following_id")
@@ -24,7 +22,6 @@ export default async function FriendsPage() {
 
   const friendIds = follows?.map((f) => f.following_id) ?? []
 
-  // Load reviews + user profiles + sets
   let friendReviews: any[] = []
   let setsById: Record<string, any> = {}
 
@@ -45,7 +42,6 @@ export default async function FriendsPage() {
 
     friendReviews = data ?? []
 
-    // Load SET info
     const uniqueSetIds = [...new Set(friendReviews.map((r) => r.set_id))]
     if (uniqueSetIds.length > 0) {
       const { data: sets } = await supabase
@@ -68,15 +64,12 @@ export default async function FriendsPage() {
 
       <main className="max-w-6xl mx-auto px-4 py-8 space-y-10">
 
-        {/* Page Header */}
-        <h1 className="text-2xl font-bold mb-4">Amigos</h1>
+        <h1 className="text-2xl font-bold mb-4">Añadir Amigos</h1>
 
-        {/* Search Box */}
         <SearchUsers currentUserId={user.id} />
 
         <Separator className="my-8" />
 
-        {/* Activity Feed */}
         <section>
           <h2 className="text-lg font-semibold mb-4">Actividad reciente</h2>
 

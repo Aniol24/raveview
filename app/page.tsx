@@ -1,9 +1,11 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import Image from "next/image"
+import { useRouter } from "next/navigation"
 import { Navbar } from "@/components/navbar"
 import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
 import { Search, Loader2 } from "lucide-react"
 import type { DjSet } from "@/lib/types"
 import { FeedMasonry } from "@/components/feed-masonry"
@@ -12,8 +14,9 @@ import wallpaper from "@/public/img/wallpaper.jpg"
 import logoWhite from "@/public/logo/white.png"
 
 export default function HomePage() {
+  const router = useRouter()
+
   const [searchQuery, setSearchQuery] = useState("")
-  const [isLoggedIn] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [sets, setSets] = useState<DjSet[]>([])
@@ -56,28 +59,23 @@ export default function HomePage() {
       }
     }
     load()
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+    }
   }, [])
 
-  const filteredSets = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
-    const base = [...sets]
-    if (!q) return base
-    return base.filter(
-      (set) =>
-        set.title?.toLowerCase().includes(q) ||
-        set.artist?.toLowerCase().includes(q)
-    )
-
-  }, [searchQuery, sets])
+  const goDiscovery = () => {
+    const q = searchQuery.trim()
+    if (!q) return
+    router.push(`/discovery?q=${encodeURIComponent(q)}`)
+  }
 
   return (
     <div className="min-h-screen">
       <Navbar />
 
-      {/* ======= HERO con fondo y logo ======= */}
+      {/* HERO */}
       <section className="relative h-[60vh] w-full overflow-hidden">
-        {/* Imagen de fondo */}
         <Image
           src={wallpaper}
           alt="Raveview background"
@@ -85,10 +83,8 @@ export default function HomePage() {
           className="object-cover object-center"
           priority
         />
-        {/* Degradado + blur inferior */}
         <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/60 to-background backdrop-blur-sm" />
 
-        {/* Contenido centrado */}
         <div className="relative z-10 flex flex-col items-center justify-center h-full text-center px-4">
           <Image
             src={logoWhite}
@@ -105,18 +101,37 @@ export default function HomePage() {
       </section>
 
       <main className="w-full px-4 sm:px-6 lg:px-8 py-2">
-        {/* BUSCADOR */}
+        {/* SEARCH (redirects to discovery) */}
         <div className="mb-10 max-w-md mx-auto">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              placeholder="Buscar por DJ o título del set..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
-              aria-label="Buscar sets"
-            />
+          {/* Mobile: input + button */}
+          <div className="flex gap-2 sm:block">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                type="search"
+                placeholder="Buscar por DJ o título del set..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault()
+                    goDiscovery()
+                  }
+                }}
+                className="pl-10"
+                aria-label="Buscar sets"
+              />
+            </div>
+
+            <Button
+              type="button"
+              onClick={goDiscovery}
+              className="sm:hidden"
+              disabled={!searchQuery.trim()}
+              aria-label="Buscar"
+            >
+              <Search className="h-5 w-5" />
+            </Button>
           </div>
         </div>
 
@@ -133,13 +148,11 @@ export default function HomePage() {
             </div>
           ) : error ? (
             <div className="py-12 text-center text-destructive">{error}</div>
-          ) : filteredSets.length > 0 ? (
-            <FeedMasonry sets={filteredSets} />
+          ) : sets.length > 0 ? (
+            <FeedMasonry sets={sets} />
           ) : (
             <div className="py-12 text-center">
-              <p className="text-muted-foreground">
-                No se encontraron sets que coincidan con tu búsqueda.
-              </p>
+              <p className="text-muted-foreground">No hay sets todavía.</p>
             </div>
           )}
         </section>

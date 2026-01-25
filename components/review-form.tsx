@@ -1,13 +1,12 @@
 "use client"
 
 import type React from "react"
-import { useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
-import { Star, MapPin, Sparkles } from "lucide-react"
+import { Star, MapPin } from "lucide-react"
 
 interface ReviewFormProps {
   onSubmit: (review: {
@@ -25,6 +24,45 @@ export function ReviewForm({ onSubmit, onCancel }: ReviewFormProps) {
   const [wasPresent, setWasPresent] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
+  // Mobile: tap/drag rating
+  const starsRef = useRef<HTMLDivElement | null>(null)
+
+  const activeRating = hoveredRating || rating
+
+  const setRatingFromClientX = (clientX: number) => {
+    const el = starsRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const x = Math.min(Math.max(clientX - rect.left, 0), rect.width)
+    const value = Math.round((x / rect.width) * 10)
+    setRating(Math.min(10, Math.max(1, value)))
+  }
+
+  useEffect(() => {
+    const el = starsRef.current
+    if (!el) return
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === "mouse") return
+      e.preventDefault()
+      ;(e.target as HTMLElement)?.setPointerCapture?.(e.pointerId)
+      setRatingFromClientX(e.clientX)
+    }
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === "mouse") return
+      if (e.buttons === 0) return
+      setRatingFromClientX(e.clientX)
+    }
+
+    el.addEventListener("pointerdown", onPointerDown, { passive: false })
+    el.addEventListener("pointermove", onPointerMove, { passive: true })
+
+    return () => {
+      el.removeEventListener("pointerdown", onPointerDown)
+      el.removeEventListener("pointermove", onPointerMove)
+    }
+  }, [])
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!comment.trim() || rating < 1) return
@@ -40,14 +78,20 @@ export function ReviewForm({ onSubmit, onCancel }: ReviewFormProps) {
     }
   }
 
+  const ratingLabel = useMemo(() => {
+    if (activeRating <= 0) return "Sin puntuación"
+    return `${activeRating}/10`
+  }, [activeRating])
+
   return (
     <Card className="border-primary/20">
-      <CardHeader>
-        <CardTitle>Escribir Reseña</CardTitle>
+      <CardHeader className="py-4">
+        <CardTitle className="text-base sm:text-lg">Escribir Reseña</CardTitle>
       </CardHeader>
-      <CardContent>
+
+      <CardContent className="px-3 pb-4 sm:px-6">
         <form onSubmit={handleSubmit} className="space-y-4">
-          
+          {/* COMMENT */}
           <div className="space-y-2">
             <Textarea
               id="comment"
@@ -56,51 +100,61 @@ export function ReviewForm({ onSubmit, onCancel }: ReviewFormProps) {
               placeholder="¿Qué te pareció el set?"
               rows={4}
               required
+              className="text-sm sm:text-base"
             />
           </div>
 
-          <div className="space-y-1">
+          {/* RATING + PRESENT */}
+          <div className="space-y-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center justify-between gap-3">
+                <div
+                  ref={starsRef}
+                  className="flex flex-wrap items-center gap-1 pr-2"
+                  aria-label="Seleccionar puntuación"
+                >
+                  {Array.from({ length: 10 }).map((_, i) => {
+                    const value = i + 1
+                    const isActive = value <= activeRating
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => setRating(value)}
+                        onMouseEnter={() => setHoveredRating(value)}
+                        onMouseLeave={() => setHoveredRating(0)}
+                        className="p-1"
+                        aria-label={`Puntuación ${value}`}
+                      >
+                        <Star
+                          className={cn(
+                            "h-6 w-6 sm:h-7 sm:w-7 transition-colors",
+                            isActive
+                              ? "fill-emerald-500 text-emerald-500"
+                              : "text-neutral-600 hover:text-emerald-400"
+                          )}
+                        />
+                      </button>
+                    )
+                  })}
+                </div>
 
-          <div className="space-y-2">
-            <div className="flex items-center gap-1">
-              {Array.from({ length: 10 }).map((_, i) => {
-                const value = i + 1
-                const isActive = value <= (hoveredRating || rating)
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => setRating(value)}
-                    onMouseEnter={() => setHoveredRating(value)}
-                    onMouseLeave={() => setHoveredRating(0)}
-                    className="p-1"
-                    aria-label={`Puntuación ${value}`}
-                  >
-                    <Star
-                      className={cn(
-                        "h-6 w-6 transition-colors",
-                        isActive
-                          ? "fill-emerald-500 text-emerald-500"
-                          : "text-neutral-600 hover:text-emerald-400"
-                      )}
-                    />
-                  </button>
-                )
-              })}
+                
+              </div>
 
               <button
                 type="button"
                 role="switch"
                 aria-checked={wasPresent}
-                onClick={() => setWasPresent(v => !v)}
+                onClick={() => setWasPresent((v) => !v)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault()
-                    setWasPresent(v => !v)
+                    setWasPresent((v) => !v)
                   }
                 }}
                 className={cn(
-                  "inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm transition",
+                  "inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full px-3 py-2 text-sm transition",
                   "border",
                   wasPresent
                     ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.25)]"
@@ -108,24 +162,33 @@ export function ReviewForm({ onSubmit, onCancel }: ReviewFormProps) {
                 )}
               >
                 <MapPin className={cn("h-4 w-4", wasPresent ? "text-emerald-400" : "text-neutral-400")} />
-                <span className="font-medium">{wasPresent ? "I WAS THERE" : "I WAS NOT THERE"}</span>
+                <span className="font-medium">
+                  {wasPresent ? "Yo estuve allí" : "No estuve allí"}
+                </span>
               </button>
             </div>
           </div>
 
-          
-            
-          </div>
-
-          <div className="flex gap-2">
-            <Button type="submit" className="flex-1" disabled={submitting || rating < 1 || !comment.trim()}>
-              {submitting ? "Enviando..." : "Publicar reseña"}
-            </Button>
+          {/* ACTIONS */}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:gap-3">
             {onCancel && (
-              <Button type="button" variant="outline" onClick={onCancel}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onCancel}
+                className="w-full sm:w-auto"
+              >
                 Cancelar
               </Button>
             )}
+
+            <Button
+              type="submit"
+              className="w-full sm:flex-1"
+              disabled={submitting || rating < 1 || !comment.trim()}
+            >
+              {submitting ? "Enviando..." : "Publicar reseña"}
+            </Button>
           </div>
         </form>
       </CardContent>

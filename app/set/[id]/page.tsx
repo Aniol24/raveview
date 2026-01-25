@@ -315,7 +315,7 @@ export default function SetDetailPage() {
                       <img
                         src={finalThumb}
                         alt={`${setData.title} – ${setData.artist}`}
-                        className="absolute inset-0 h-full w-full object-cover object-center"
+                        className="absolute inset-0 h-full w-full object-cover object-center blur-[4px] scale-[1.05]"
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-muted-foreground bg-muted">

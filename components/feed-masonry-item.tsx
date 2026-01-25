@@ -35,7 +35,6 @@ function useGridSpan(
     return () => ro.disconnect()
   }, [recalc, itemRef])
 
-  // Esperar a que carguen las imágenes
   useEffect(() => {
     const imgs = itemRef.current?.querySelectorAll("img") ?? []
     imgs.forEach(img => {
@@ -45,7 +44,6 @@ function useGridSpan(
     })
   }, [recalc])
 
-  // Recalcular tras el render
   useEffect(() => {
     const id = requestAnimationFrame(recalc)
     return () => cancelAnimationFrame(id)
