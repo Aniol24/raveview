@@ -114,6 +114,7 @@ export function Navbar() {
                     <span>Principal</span>
                   </Button>
                 </Link>
+
                 <Link href="/discovery">
                   <Button variant="ghost" size="sm" className="gap-2">
                     <Compass className="h-4 w-4" />
@@ -210,6 +211,13 @@ export function Navbar() {
                   <Button variant="ghost" className="w-full justify-start gap-2">
                     <Home className="h-4 w-4" />
                     Principal
+                  </Button>
+                </Link>
+
+                <Link href="/discovery">
+                  <Button variant="ghost" size="sm" className="gap-2">
+                    <Compass className="h-4 w-4" />
+                    <span>Descubrir</span>
                   </Button>
                 </Link>
 
