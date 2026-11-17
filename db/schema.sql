@@ -1,5 +1,6 @@
 -- Raveview: esquema de la base de datos (reconstruido a partir de las consultas que hacía la app a Supabase).
 -- Se aplica automáticamente la primera vez que arranca el contenedor de Postgres (volumen vacío).
+-- Las BD ya existentes se actualizan con db/migrations/*.sql (este fichero ya las incluye).
 
 CREATE EXTENSION IF NOT EXISTS citext;
 
@@ -7,7 +8,8 @@ CREATE EXTENSION IF NOT EXISTS citext;
 CREATE TABLE users (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   email         citext NOT NULL UNIQUE,
-  password_hash text   NOT NULL,
+  password_hash text,                     -- NULL en cuentas solo-Google
+  email_verified boolean NOT NULL DEFAULT false,
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 
@@ -16,9 +18,33 @@ CREATE TABLE sessions (
   id         text PRIMARY KEY,
   user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at timestamptz NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  user_agent text,
+  last_seen_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX sessions_user_idx ON sessions(user_id);
+
+CREATE TABLE oauth_accounts (
+  provider         text NOT NULL,
+  provider_user_id text NOT NULL,
+  user_id          uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  email            text,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (provider, provider_user_id),
+  UNIQUE (provider, user_id)
+);
+
+CREATE TABLE passkeys (
+  id           text PRIMARY KEY,                 -- credential ID (base64url)
+  user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  public_key   bytea NOT NULL,
+  counter      bigint NOT NULL DEFAULT 0,
+  transports   text[] NOT NULL DEFAULT '{}',
+  name         text NOT NULL DEFAULT 'Passkey',
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  last_used_at timestamptz
+);
+CREATE INDEX passkeys_user_idx ON passkeys(user_id);
 
 -- ───── Perfiles ─────
 CREATE TABLE profiles (

@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
-import { Home, Compass, Users, Plus, LogOut, User, Search } from "lucide-react"
+import { Home, Compass, Users, Plus, LogOut, User, Search, Settings } from "lucide-react"
 import { getMe, logout, type Me } from "@/lib/actions"
 import { Logo } from "@/components/logo"
 import { UserAvatar } from "@/components/user-avatar"
@@ -117,6 +117,11 @@ export function Navbar() {
                   <DropdownMenuItem asChild>
                     <Link href="/profile">
                       <User className="h-4 w-4" /> Mi perfil
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href="/settings">
+                      <Settings className="h-4 w-4" /> Ajustes y acceso
                     </Link>
                   </DropdownMenuItem>
                   {me.is_admin ? (

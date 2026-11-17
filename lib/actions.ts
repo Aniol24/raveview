@@ -7,7 +7,18 @@ import { mkdir, writeFile, readdir, unlink } from "node:fs/promises"
 import path from "node:path"
 import { revalidatePath } from "next/cache"
 import { query, queryOne } from "@/lib/db"
-import { createSession, destroySession, getUser, hashPassword, requireUser, verifyPassword } from "@/lib/auth"
+import {
+  clientIp,
+  createSession,
+  createUser,
+  destroySession,
+  getUser,
+  hashPassword,
+  rateLimit,
+  requireUser,
+  resetRateLimit,
+  verifyPassword,
+} from "@/lib/auth"
 import type { DjSet } from "@/lib/types"
 import { AVATAR_DIR } from "@/lib/uploads"
 
@@ -17,56 +28,47 @@ type Result = { error?: string }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-function slugify(s: string) {
-  return s
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9_.]+/g, "")
-    .slice(0, 24)
-}
-
-async function uniqueUsername(base: string) {
-  let candidate = slugify(base)
-  if (candidate.length < 3) candidate = `user${candidate}`
-  for (let i = 0; i < 20; i++) {
-    const name = i === 0 ? candidate : `${candidate}${Math.floor(Math.random() * 10000)}`
-    const taken = await queryOne("SELECT 1 FROM profiles WHERE username = $1", [name])
-    if (!taken) return name
-  }
-  return `user${Date.now()}`
-}
-
 export async function login(email: string, password: string): Promise<Result> {
-  const user = await queryOne<{ id: string; password_hash: string }>(
-    "SELECT id, password_hash FROM users WHERE email = $1",
-    [String(email).trim()]
+  email = String(email).trim().toLowerCase()
+  const ip = await clientIp()
+  // 10 intentos / 15 min por IP+email, y 50 / 15 min por IP
+  if (!rateLimit(`login:${ip}:${email}`, 10, 15 * 60_000) || !rateLimit(`login:${ip}`, 50, 15 * 60_000)) {
+    return { error: "Demasiados intentos. Espera unos minutos y vuelve a probar." }
+  }
+  const user = await queryOne<{ id: string; password_hash: string | null; google: boolean }>(
+    `SELECT u.id, u.password_hash,
+            EXISTS (SELECT 1 FROM oauth_accounts o WHERE o.user_id = u.id AND o.provider = 'google') AS google
+       FROM users u WHERE u.email = $1`,
+    [email]
   )
-  // Se verifica siempre algo para no revelar si el email existe por tiempo de respuesta
-  const ok = await verifyPassword(String(password), user?.password_hash ?? "scrypt$AAAA$AAAA")
-  if (!user || !ok) return { error: "Email o contraseña incorrectos" }
+  const ok = await verifyPassword(String(password), user?.password_hash)
+  if (!user || !ok) {
+    if (user && !user.password_hash && user.google) {
+      return { error: "Esta cuenta usa Google para entrar. Pulsa «Continuar con Google»." }
+    }
+    return { error: "Email o contraseña incorrectos" }
+  }
+  resetRateLimit(`login:${ip}:${email}`)
   await createSession(user.id)
   return {}
 }
 
 export async function register(email: string, password: string, displayName: string): Promise<Result> {
-  email = String(email).trim()
+  email = String(email).trim().toLowerCase()
   displayName = String(displayName).trim().slice(0, 60)
   if (!EMAIL_RE.test(email)) return { error: "Email inválido" }
   if (String(password).length < 8) return { error: "La contraseña debe tener al menos 8 caracteres" }
+  if (String(password).length > 200) return { error: "Contraseña demasiado larga" }
   if (displayName.length < 2) return { error: "Nombre demasiado corto" }
+  if (!rateLimit(`register:${await clientIp()}`, 10, 60 * 60_000)) {
+    return { error: "Demasiados registros desde esta conexión. Prueba más tarde." }
+  }
 
   const exists = await queryOne("SELECT 1 FROM users WHERE email = $1", [email])
   if (exists) return { error: "Ya existe una cuenta con ese email" }
 
-  const hash = await hashPassword(password)
-  const username = await uniqueUsername(displayName || email.split("@")[0])
-  const user = await queryOne<{ id: string }>(
-    `WITH u AS (INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id)
-     INSERT INTO profiles (id, username, display_name) SELECT id, $3, $4 FROM u RETURNING id`,
-    [email, hash, username, displayName]
-  )
-  await createSession(user!.id)
+  const id = await createUser({ email, passwordHash: await hashPassword(password), displayName })
+  await createSession(id)
   return {}
 }
 

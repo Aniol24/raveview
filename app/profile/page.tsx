@@ -33,12 +33,20 @@ export default async function ProfilePage() {
           avgRating={avg}
           avatar={<AvatarUploader currentAvatarUrl={profile.avatar_url} displayName={profile.display_name || profile.username} />}
           action={
-            <Link
-              href={`/profile/${profile.username}`}
-              className="inline-flex h-9 items-center rounded-lg border border-input bg-card px-3 text-sm text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Ver perfil público
-            </Link>
+            <div className="flex gap-2">
+              <Link
+                href="/settings"
+                className="inline-flex h-9 items-center rounded-lg border border-input bg-card px-3 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                Ajustes
+              </Link>
+              <Link
+                href={`/profile/${profile.username}`}
+                className="inline-flex h-9 items-center rounded-lg border border-input bg-card px-3 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                Ver perfil público
+              </Link>
+            </div>
           }
         />
 
