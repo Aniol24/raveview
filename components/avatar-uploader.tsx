@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"           
+import { toast } from "sonner"
 import { uploadAvatar } from "@/lib/actions"
 import { Camera } from "lucide-react"
 import { UserAvatar } from "@/components/user-avatar"
@@ -26,11 +27,11 @@ export function AvatarUploader({
     if (!file) return
 
     if (!file.type.startsWith("image/")) {
-      alert("Solo imágenes")
+      toast.error("Solo imágenes")
       return
     }
     if (file.size > MAX_FILE_SIZE_BYTES) {
-      alert("La imagen es demasiado grande (máx 300 KB).")
+      toast.error("La imagen es demasiado grande (máx 300 KB).")
       return
     }
 
@@ -40,9 +41,10 @@ export function AvatarUploader({
       fd.append("file", file)
       const { error } = await uploadAvatar(fd)
       if (error) {
-        alert(error)
+        toast.error(error)
         return
       }
+      toast.success("Foto actualizada")
       router.refresh()
     } finally {
       setUploading(false)

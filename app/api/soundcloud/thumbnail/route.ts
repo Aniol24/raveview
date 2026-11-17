@@ -32,6 +32,8 @@ export async function GET(req: Request) {
       { next: { revalidate: 60 * 60 * 24 }, headers: { "User-Agent": "RAVEVIEW thumbnail resolver" } }
     )
     if (!res.ok) {
+      // Track borrado/privado: no es un error de la app, simplemente no hay carátula
+      if (res.status === 404 || res.status === 403) return NextResponse.json({ thumbnail_url: null })
       return NextResponse.json({ error: "Upstream error", status: res.status }, { status: 502 })
     }
     const data = await res.json()

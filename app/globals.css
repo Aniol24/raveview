@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -65,6 +66,12 @@
   --input: rgb(255 255 255 / 0.12);
   --ring: rgb(200 235 106 / 0.45);
   --ash: #5e5e66;
+  /* Movimiento (ver DESIGN.md §6) */
+  --ease-out-rv: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out-rv: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 150ms;
+  --dur-base: 240ms;
+  --dur-slow: 420ms;
   --chart-1: #c8eb6a;
   --chart-2: #9a9aa3;
   --chart-3: #5e5e66;
@@ -87,6 +94,13 @@
   }
   html {
     -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+  button,
+  a,
+  input,
+  textarea {
+    transition-timing-function: var(--ease-out-rv);
   }
   body {
     @apply bg-background text-foreground font-sans;
@@ -133,8 +147,42 @@
   to { opacity: 1; transform: none; }
 }
 .rv-rise {
-  animation: rv-rise 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: rv-rise var(--dur-slow) var(--ease-out-rv) both;
 }
+
+/* Entrada de página (app/template.tsx) */
+@keyframes rv-page {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.rv-page {
+  animation: rv-page 360ms var(--ease-out-rv) both;
+}
+
+/* Imágenes: aparecen con un fundido al cargar */
+.rv-img {
+  opacity: 0;
+  transition: opacity 500ms var(--ease-out-rv), transform 500ms var(--ease-out-rv);
+}
+.rv-img[data-loaded="true"] {
+  opacity: 1;
+}
+
+/* Barras que crecen al aparecer (nota media, distribución) */
+@keyframes rv-grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes rv-grow-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.rv-grow-x { transform-origin: left; animation: rv-grow-x 700ms var(--ease-out-rv) both; }
+.rv-grow-y { transform-origin: bottom; animation: rv-grow-y 700ms var(--ease-out-rv) both; }
+
+/* Pulsación táctil coherente en botones */
+.press {
+  transition: transform var(--dur-fast) var(--ease-out-rv), background-color var(--dur-base) var(--ease-out-rv),
+    border-color var(--dur-base) var(--ease-out-rv), color var(--dur-base) var(--ease-out-rv), opacity var(--dur-base);
+}
+.press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
 @keyframes rv-shimmer {
   from { background-position: -200% 0; }
   to { background-position: 200% 0; }
@@ -145,6 +193,8 @@
   animation: rv-shimmer 1.6s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .rv-rise, .rv-skeleton { animation: none; }
-  * { transition-duration: 0ms !important; }
+  html { scroll-behavior: auto; }
+  .rv-rise, .rv-page, .rv-skeleton, .rv-grow-x, .rv-grow-y { animation: none; }
+  .rv-img { transition: none; }
+  *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
 }

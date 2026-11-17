@@ -1,11 +1,9 @@
 import Link from "next/link"
-import { Navbar } from "@/components/navbar"
 import { LogoMark } from "@/components/logo"
 
 export default function NotFound() {
   return (
     <div className="min-h-[100dvh]">
-      <Navbar />
       <main className="container-rv flex flex-col items-start py-24 md:py-32">
         <LogoMark className="h-10 w-10 text-ash" />
         <p className="eyebrow mt-8">Error 404</p>

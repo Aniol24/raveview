@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation"
-import { Navbar } from "@/components/navbar"
 import { getUser } from "@/lib/auth"
 import { getAccount } from "@/lib/account-actions"
 import { GoogleRow, PasskeysSection, PasswordSection, ProfileSection, SessionsSection, Notice } from "./sections"
@@ -23,7 +22,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="min-h-[100dvh]">
-      <Navbar />
       <main className="container-rv max-w-3xl pb-24 pt-8 md:pt-12">
         <p className="eyebrow">Cuenta</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em] md:text-3xl">Ajustes</h1>

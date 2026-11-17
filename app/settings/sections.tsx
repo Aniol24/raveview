@@ -37,7 +37,7 @@ export function Notice({ kind, children, className }: { kind: "ok" | "error"; ch
 const input =
   "h-11 w-full rounded-lg border border-input bg-background px-3.5 text-[15px] outline-none transition placeholder:text-ash focus:border-white/25 focus:ring-2 focus:ring-ring"
 const btnPrimary =
-  "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition active:translate-y-px disabled:opacity-50"
+  "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground press disabled:opacity-50"
 const btnSecondary =
   "inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-input bg-background px-3 text-sm transition-colors hover:bg-muted disabled:opacity-50"
 

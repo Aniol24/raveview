@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Check, Loader2, MapPin } from "lucide-react"
+import { toast } from "sonner"
 import { upsertReview } from "@/lib/actions"
 import { cn } from "@/lib/utils"
 
@@ -31,6 +32,9 @@ export function ReviewComposer({ setId, initial }: { setId: string; initial: Val
     start(async () => {
       const res = await upsertReview(setId, { rating, comment: comment.trim(), wasPresent })
       if (res.error) return setError(res.error)
+      toast.success(initial ? "Cambios guardados" : "Reseña publicada", {
+        description: `Tu nota: ${rating}/10`,
+      })
       setSaved(true)
       router.refresh()
       setTimeout(() => setSaved(false), 2500)
@@ -83,7 +87,7 @@ export function ReviewComposer({ setId, initial }: { setId: string; initial: Val
           >
             <span
               className={cn(
-                "h-2.5 w-full rounded-full transition-colors duration-150",
+                "h-2.5 w-full origin-bottom rounded-full transition-[background-color,transform] duration-200 group-active:scale-y-150",
                 v <= shown ? "bg-primary" : "bg-white/[0.09] group-hover:bg-white/20",
                 "group-focus-visible:ring-2 group-focus-visible:ring-ring"
               )}
@@ -125,7 +129,7 @@ export function ReviewComposer({ setId, initial }: { setId: string; initial: Val
         <button
           type="submit"
           disabled={pending || rating < 1 || !dirty}
-          className="inline-flex h-10 min-w-[140px] items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40"
+          className="press inline-flex h-10 min-w-[140px] items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {pending ? (
             <Loader2 className="h-4 w-4 animate-spin" />

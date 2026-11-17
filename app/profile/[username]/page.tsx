@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation"
-import { Navbar } from "@/components/navbar"
 import FollowButton from "@/components/follow-button"
 import { ProfileHeader, type ProfileData } from "@/components/profile-header"
 import { ReviewList } from "@/components/review-row"
@@ -39,7 +38,6 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
 
   return (
     <div className="min-h-[100dvh]">
-      <Navbar />
       <main className="container-rv max-w-4xl pb-20 pt-8 md:pt-12">
         <ProfileHeader
           profile={profile}

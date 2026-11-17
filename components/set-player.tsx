@@ -7,6 +7,7 @@ import type { DjSet } from "@/lib/types"
 import { getYouTubeId } from "@/lib/platform"
 import { useSetThumb, setAspect, ThumbFallback } from "@/components/set-thumb"
 import { platformName } from "@/components/platform-badge"
+import { cn } from "@/lib/utils"
 
 function embedUrl(set: DjSet) {
   if (set.platform === "youtube") {
@@ -32,7 +33,8 @@ export function SetPlayer({ set }: { set: DjSet }) {
         <iframe
           src={embed}
           title={`${set.title} — reproductor`}
-          className="absolute inset-0 h-full w-full"
+          className="rv-img absolute inset-0 h-full w-full"
+          onLoad={(e) => e.currentTarget.setAttribute("data-loaded", "true")}
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
           allowFullScreen
         />
@@ -40,7 +42,7 @@ export function SetPlayer({ set }: { set: DjSet }) {
         <button
           type="button"
           onClick={() => (embed ? setPlaying(true) : window.open(set.url, "_blank", "noopener"))}
-          className="group absolute inset-0 h-full w-full outline-none"
+          className="group absolute inset-0 h-full w-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           aria-label={`Reproducir ${set.title}`}
         >
           {src ? (
@@ -54,7 +56,8 @@ export function SetPlayer({ set }: { set: DjSet }) {
                 fill
                 priority
                 sizes="(max-width: 1024px) 100vw, 60vw"
-                className={set.platform === "soundcloud" ? "object-contain p-8" : "object-cover"}
+                className={cn("rv-img", set.platform === "soundcloud" ? "object-contain p-8" : "object-cover")}
+                onLoad={(e) => e.currentTarget.setAttribute("data-loaded", "true")}
               />
             </>
           ) : (

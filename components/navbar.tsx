@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
+import { motion } from "framer-motion"
 import { Home, Compass, Users, Plus, LogOut, User, Search, Settings } from "lucide-react"
 import { getMe, logout, type Me } from "@/lib/actions"
 import { Logo } from "@/components/logo"
@@ -52,6 +53,7 @@ export function Navbar() {
   }
 
   const name = me?.display_name || me?.username || ""
+  if (pathname === "/login") return null
 
   return (
     <>
@@ -62,21 +64,29 @@ export function Navbar() {
           </Link>
 
           <nav className="hidden items-center gap-1 md:flex" aria-label="Principal">
-            {LINKS.map(({ href, label }) => (
-              <Link
-                key={href}
-                href={href}
-                aria-current={isActive(pathname, href) ? "page" : undefined}
-                className={cn(
-                  "rounded-lg px-3 py-2 text-sm transition-colors",
-                  isActive(pathname, href)
-                    ? "text-foreground"
-                    : "text-muted-foreground hover:text-foreground hover:bg-white/[0.04]"
-                )}
-              >
-                {label}
-              </Link>
-            ))}
+            {LINKS.map(({ href, label }) => {
+              const active = isActive(pathname, href)
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "relative rounded-lg px-3 py-2 text-sm transition-colors duration-200",
+                    active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {active ? (
+                    <motion.span
+                      layoutId="nav-pill"
+                      className="absolute inset-0 -z-10 rounded-lg bg-white/[0.07]"
+                      transition={{ type: "spring", stiffness: 500, damping: 40 }}
+                    />
+                  ) : null}
+                  {label}
+                </Link>
+              )
+            })}
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
@@ -91,7 +101,7 @@ export function Navbar() {
             {me?.is_admin ? (
               <Link
                 href="/set/new"
-                className="hidden h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition active:translate-y-px md:inline-flex"
+                className="press hidden h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 md:inline-flex"
               >
                 <Plus className="h-4 w-4" />
                 Añadir set
@@ -99,7 +109,7 @@ export function Navbar() {
             ) : null}
 
             {!loaded ? (
-              <div className="h-8 w-8 rounded-full bg-muted" />
+              <div className="rv-skeleton h-8 w-8 rounded-full" />
             ) : me ? (
               <DropdownMenu>
                 <DropdownMenuTrigger
@@ -108,7 +118,7 @@ export function Navbar() {
                 >
                   <UserAvatar name={name} src={me.avatar_url} className="h-8 w-8" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuContent align="end" sideOffset={8} className="w-60 rounded-xl border-input bg-[#141417]/95 p-1.5 shadow-2xl shadow-black/60 backdrop-blur-xl">
                   <DropdownMenuLabel className="font-normal">
                     <div className="truncate text-sm font-medium">{name}</div>
                     <div className="truncate font-mono text-xs text-muted-foreground">@{me.username}</div>
@@ -157,18 +167,26 @@ export function Navbar() {
         <div className="grid h-16 grid-cols-4">
           {[...LINKS, { href: me ? "/profile" : "/login", label: me ? "Perfil" : "Entrar", icon: User }].map(
             ({ href, label, icon: Icon }) => {
-              const active = isActive(pathname, href)
+              const active =
+                href === "/profile" ? pathname === "/profile" || pathname === "/settings" : isActive(pathname, href)
               return (
                 <Link
                   key={label}
                   href={href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex flex-col items-center justify-center gap-1 text-[11px] transition-colors",
+                    "relative flex flex-col items-center justify-center gap-1 text-[11px] transition-colors duration-200 active:scale-95",
                     active ? "text-foreground" : "text-ash"
                   )}
                 >
-                  <Icon className={cn("h-5 w-5", active && "text-primary")} strokeWidth={active ? 2.2 : 1.8} />
+                  {active ? (
+                    <motion.span
+                      layoutId="tab-indicator"
+                      className="absolute top-0 h-0.5 w-8 rounded-full bg-primary"
+                      transition={{ type: "spring", stiffness: 500, damping: 40 }}
+                    />
+                  ) : null}
+                  <Icon className={cn("h-5 w-5 transition-colors duration-200", active && "text-primary")} strokeWidth={active ? 2.2 : 1.8} />
                   {label}
                 </Link>
               )

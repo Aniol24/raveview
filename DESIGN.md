@@ -66,9 +66,27 @@ Single neutral family (zinc, slightly cool) + one accent. Dark only.
 
 ## 6. Motion & Interaction
 
-- Hover: 200ms ease-out, transform/opacity only.
-- Grid items fade+rise in with a 30ms stagger (capped), only on first paint.
-- Respect `prefers-reduced-motion`: disable all of the above.
+Motion is quiet, quick and always explains a change of state. Nothing loops except loading skeletons.
+
+**Tokens** (CSS vars in `globals.css`, framer-motion defaults in `components/providers.tsx`):
+- **Ease out** `cubic-bezier(0.22, 1, 0.36, 1)` (`--ease-out-rv`) — default for everything entering/settling.
+- **Durations:** fast 150ms (press, icon swaps) · base 240ms (hover, colour) · slow 420ms (entrances).
+- **Spring** for things that move between positions (indicators, pills): stiffness 500, damping 40.
+
+**Patterns**
+- **Page enter:** content fades + rises 6px (`app/template.tsx`, `.rv-page`). The navbar is persistent and never re-animates.
+- **Active indicators slide** (shared `layoutId`): nav pill (desktop), top bar on the mobile tab bar, segmented
+  controls (home tabs, discovery filters, login/register).
+- **Login ↔ register:** title and form slide horizontally in the direction of the change with a 4px blur
+  crossfade; container height animates; fields stagger 50ms; errors expand/collapse.
+- **Grid:** tiles rise in with a 30ms stagger (max 16), images fade in when loaded (`.rv-img`), hover zoom 1.04.
+- **Data reveals:** score bars grow from the left, distribution bars grow from the bottom, staggered.
+- **Press:** `.press` → scale 0.97 on active. No translate hacks.
+- **Feedback:** toasts (sonner, bottom-center, above the mobile tab bar) confirm actions — review saved,
+  follow/unfollow, avatar. Never `alert()`.
+- **Menus:** dropdowns fade + zoom from their trigger (tw-animate-css).
+- Animate only `transform`, `opacity`, `filter`. `prefers-reduced-motion` disables all of it
+  (`MotionConfig reducedMotion="user"` + CSS media query).
 
 ## 7. Anti-Patterns (Banned)
 

@@ -46,7 +46,7 @@ export function SetThumb({
   return (
     <div className={cn("relative overflow-hidden rounded-lg bg-muted", className)}>
       {src ? (
-        <Image src={src} alt={set.title ?? ""} fill sizes={sizes} className="object-cover" />
+        <Image src={src} alt={set.title ?? ""} fill sizes={sizes} className="rv-img object-cover" onLoad={(e) => e.currentTarget.setAttribute("data-loaded", "true")} />
       ) : loading ? (
         <div className="rv-skeleton h-full w-full" />
       ) : (

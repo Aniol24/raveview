@@ -1,7 +1,6 @@
 import Image from "next/image"
 import Link from "next/link"
 import { ArrowRight, Search } from "lucide-react"
-import { Navbar } from "@/components/navbar"
 import { HomeFeed } from "@/components/home-feed"
 import { ReviewList } from "@/components/review-row"
 import { getMe, getRecentReviews, getRecentSets, getTopSets } from "@/lib/actions"
@@ -19,7 +18,6 @@ export default async function HomePage() {
 
   return (
     <div className="min-h-[100dvh]">
-      <Navbar />
 
       {/* Cabecera */}
       <section className="container-rv grid gap-8 pb-10 pt-10 md:pt-16 lg:grid-cols-12 lg:items-end lg:gap-12 lg:pb-14">
@@ -46,7 +44,7 @@ export default async function HomePage() {
             </label>
             <button
               type="submit"
-              className="inline-flex h-12 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground transition active:translate-y-px"
+              className="inline-flex h-12 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground press"
             >
               Buscar
             </button>

@@ -43,14 +43,17 @@ export function formatScore(v: number) {
 }
 
 /** Barra de 10 segmentos (solo lectura) */
-export function ScoreBar({ value, className }: { value: number; className?: string }) {
+export function ScoreBar({ value, className, animate = true }: { value: number; className?: string; animate?: boolean }) {
   return (
     <div className={cn("flex gap-[3px]", className)} aria-hidden>
       {Array.from({ length: 10 }).map((_, i) => {
         const fill = Math.min(Math.max(value - i, 0), 1)
         return (
           <span key={i} className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.08]">
-            <span className="absolute inset-y-0 left-0 bg-primary" style={{ width: `${fill * 100}%` }} />
+            <span
+              className={cn("absolute inset-y-0 left-0 bg-primary", animate && "rv-grow-x")}
+              style={{ width: `${fill * 100}%`, animationDelay: animate ? `${120 + i * 45}ms` : undefined }}
+            />
           </span>
         )
       })}

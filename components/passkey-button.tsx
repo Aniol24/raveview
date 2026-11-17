@@ -33,7 +33,7 @@ export function PasskeyButton({ onError, onSuccess }: { onError: (m: string | nu
       type="button"
       onClick={go}
       disabled={busy}
-      className="flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-input bg-card text-[15px] font-medium transition-colors hover:bg-muted active:translate-y-px disabled:opacity-60"
+      className="flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-input bg-card text-[15px] font-medium transition-colors hover:bg-muted disabled:opacity-60"
     >
       {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Fingerprint className="h-[18px] w-[18px] text-primary" />}
       Entrar con passkey

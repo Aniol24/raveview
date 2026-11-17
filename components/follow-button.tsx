@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react"
 import { setFollow } from "@/lib/actions"
 import { Loader2 } from "lucide-react"
+import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { useRouter } from "next/navigation"
 
@@ -21,10 +22,12 @@ export default function FollowButton({
     startTransition(async () => {
       const next = !isFollowing
       const { error } = await setFollow(targetUserId, next)
-      if (!error) {
-        setIsFollowing(next)
-        router.refresh()
-      }
+      if (error) return void toast.error(error)
+      setIsFollowing(next)
+      toast(next ? "Siguiendo" : "Has dejado de seguir", {
+        description: next ? "Verás sus reseñas en Amigos." : undefined,
+      })
+      router.refresh()
     })
   }
 
@@ -35,7 +38,7 @@ export default function FollowButton({
       disabled={isPending}
       aria-pressed={isFollowing}
       className={cn(
-        "group inline-flex h-9 min-w-[112px] items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-medium transition active:translate-y-px disabled:opacity-60",
+        "press group inline-flex h-9 min-w-[112px] items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-medium disabled:opacity-60",
         isFollowing
           ? "border border-input bg-card text-foreground hover:border-destructive/40 hover:text-destructive"
           : "bg-primary text-primary-foreground"

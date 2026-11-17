@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation"
-import { Navbar } from "@/components/navbar"
 import SearchUsers from "@/components/search-users"
 import { ReviewList } from "@/components/review-row"
 import { UserAvatar } from "@/components/user-avatar"
@@ -27,7 +26,6 @@ export default async function FriendsPage() {
 
   return (
     <div className="min-h-[100dvh]">
-      <Navbar />
       <main className="container-rv pb-20 pt-8 md:pt-12">
         <div className="grid gap-10 lg:grid-cols-12 lg:gap-12">
           <section className="min-w-0 lg:col-span-8" aria-labelledby="activity-title">

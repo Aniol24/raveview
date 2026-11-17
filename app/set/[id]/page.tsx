@@ -2,7 +2,6 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ArrowUpRight, MapPin } from "lucide-react"
-import { Navbar } from "@/components/navbar"
 import { SetPlayer } from "@/components/set-player"
 import { ReviewComposer } from "@/components/review-composer"
 import { PlatformIcon, platformName } from "@/components/platform-badge"
@@ -35,7 +34,6 @@ export default async function SetPage({ params }: { params: Promise<{ id: string
 
   return (
     <div className="min-h-[100dvh]">
-      <Navbar />
 
       <main className="container-rv pb-20 pt-6 md:pt-10">
         <div className="grid gap-8 lg:grid-cols-12 lg:gap-12">
@@ -64,13 +62,13 @@ export default async function SetPage({ params }: { params: Promise<{ id: string
                 href={set.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-input bg-card px-3.5 text-sm transition-colors hover:bg-muted"
+                className="press inline-flex h-10 items-center gap-1.5 rounded-lg border border-input bg-card px-3.5 text-sm hover:bg-muted"
               >
                 Abrir en {platformName(set.platform)} <ArrowUpRight className="h-4 w-4 text-muted-foreground" />
               </a>
               <a
                 href="#tu-resena"
-                className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition active:translate-y-px"
+                className="press inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
               >
                 {mine ? "Editar mi reseña" : "Puntuar este set"}
               </a>
@@ -110,8 +108,8 @@ export default async function SetPage({ params }: { params: Promise<{ id: string
                       <div key={i} className="flex flex-col items-center gap-1.5">
                         <div className="flex h-14 w-full items-end overflow-hidden rounded-sm bg-white/[0.04]">
                           <div
-                            className="w-full rounded-sm bg-primary/80"
-                            style={{ height: `${(n / maxDist) * 100}%` }}
+                            className="rv-grow-y w-full rounded-sm bg-primary/80"
+                            style={{ height: `${(n / maxDist) * 100}%`, animationDelay: `${300 + i * 40}ms` }}
                             title={`${n} × ${i + 1}`}
                           />
                         </div>

@@ -16,7 +16,7 @@ export function SetMasonryItem(props: DjSet & { priority?: boolean }) {
   return (
     <Link
       href={`/set/${id}`}
-      className="group relative block overflow-hidden rounded-[14px] border border-border bg-card outline-none transition-[border-color,transform] duration-200 hover:border-white/15 focus-visible:ring-2 focus-visible:ring-ring active:translate-y-px"
+      className="group relative block overflow-hidden rounded-[14px] border border-border bg-card outline-none transition-[border-color,transform] duration-200 hover:border-white/15 focus-visible:ring-2 focus-visible:ring-ring"
       aria-label={`${title} — ${artist}`}
     >
       <div className="relative w-full" style={{ aspectRatio: setAspect(platform) }}>
@@ -26,7 +26,8 @@ export function SetMasonryItem(props: DjSet & { priority?: boolean }) {
             alt=""
             fill
             priority={priority}
-            className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04] group-focus-visible:scale-[1.04]"
+            className="rv-img object-cover group-hover:scale-[1.04] group-focus-visible:scale-[1.04]"
+            onLoad={(e) => e.currentTarget.setAttribute("data-loaded", "true")}
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
           />
         ) : loading ? (

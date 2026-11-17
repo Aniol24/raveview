@@ -1,7 +1,8 @@
 import type React from "react"
 import type { Metadata, Viewport } from "next"
 import { Geist, Geist_Mono } from "next/font/google"
-import { ThemeProvider } from "@/components/theme-provider"
+import { Navbar } from "@/components/navbar"
+import { Providers } from "@/components/providers"
 import "./globals.css"
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" })
@@ -22,7 +23,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="es" className={`dark ${geist.variable} ${geistMono.variable}`} suppressHydrationWarning>
       <body className="min-h-[100dvh] bg-background pb-[calc(4rem+env(safe-area-inset-bottom))] text-foreground antialiased md:pb-0">
-        <ThemeProvider>{children}</ThemeProvider>
+        <Providers>
+          {/* Navbar persistente: no se vuelve a montar al navegar (se oculta en /login) */}
+          <Navbar />
+          {children}
+        </Providers>
       </body>
     </html>
   )
