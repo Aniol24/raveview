@@ -1,10 +1,10 @@
 "use client"
 
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 import { Home, Users, PlusCircle, LogOut, Menu, X, Compass } from "lucide-react"
-import { supabaseBrowser } from "@/lib/supabase-client"
+import { getMe, logout } from "@/lib/actions"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 
@@ -22,53 +22,17 @@ export function Navbar() {
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [mobileOpen, setMobileOpen] = useState(false)
 
+  const pathname = usePathname()
+
+  // Se recarga al cambiar de ruta (p. ej. tras login/logout, que redirigen)
   useEffect(() => {
-    let unsub: { data: { subscription: { unsubscribe: () => void } } } | null = null
-
-    async function load() {
-      setLoading(true)
-
-      const {
-        data: { user },
-      } = await supabaseBrowser.auth.getUser()
-
-      if (!user) {
-        setProfile(null)
-        setLoading(false)
-        return
-      }
-
-      const { data: prof } = await supabaseBrowser
-        .from("profiles")
-        .select("id, display_name, avatar_url, is_admin")
-        .eq("id", user.id)
-        .maybeSingle()
-
-      if (prof) {
-        setProfile(prof)
-        setLoading(false)
-      } else {
-        const display_name =
-          (user.user_metadata as any)?.display_name ?? user.email?.split("@")[0] ?? "User"
-
-        try {
-          await supabaseBrowser.from("profiles").insert({ id: user.id, display_name })
-          setProfile({ id: user.id, display_name, avatar_url: null })
-        } catch {
-          setProfile({ id: user.id, display_name, avatar_url: null })
-        } finally {
-          setLoading(false)
-        }
-      }
-    }
-
-    const sub = supabaseBrowser.auth.onAuthStateChange(() => load())
-    unsub = sub
-
-    load()
-
-    return () => unsub?.data.subscription.unsubscribe()
-  }, [])
+    let cancelled = false
+    getMe()
+      .then((me) => { if (!cancelled) setProfile(me ? { ...me, display_name: me.display_name ?? me.username } : null) })
+      .catch(() => { if (!cancelled) setProfile(null) })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [pathname])
 
   // Cierra el menú móvil al cambiar de ruta (por si navegas con Link)
   useEffect(() => {
@@ -80,8 +44,7 @@ export function Navbar() {
   }, [mobileOpen])
 
   const onLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {})
-    await supabaseBrowser.auth.signOut().catch(() => {})
+    await logout().catch(() => {})
     setProfile(null)
     setMobileOpen(false)
     router.push("/login")

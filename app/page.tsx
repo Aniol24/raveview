@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Search, Loader2 } from "lucide-react"
 import type { DjSet } from "@/lib/types"
 import { FeedMasonry } from "@/components/feed-masonry"
-import { supabaseBrowser } from "@/lib/supabase-client"
+import { getTopSets } from "@/lib/actions"
 import wallpaper from "@/public/img/wallpaper.jpg"
 import logoWhite from "@/public/logo/white.png"
 
@@ -27,29 +27,7 @@ export default function HomePage() {
       setLoading(true)
       setError(null)
       try {
-        const { data, error } = await supabaseBrowser
-          .from("dj_sets_public")
-          .select("*")
-          .order("rating", { ascending: false })
-          .order("reviewCount", { ascending: false })
-          .order("uploadedAt", { ascending: false })
-          .limit(20)
-
-        if (error) throw new Error(error.message)
-
-        const mapped: DjSet[] =
-          data?.map((r: any) => ({
-            id: r.id,
-            title: r.title,
-            artist: r.artist,
-            url: r.url,
-            platform: r.platform,
-            durationSec: r.durationSec ?? undefined,
-            uploadedAt: r.uploadedAt ?? undefined,
-            rating: typeof r.rating === "number" ? r.rating : 0,
-            reviewCount: typeof r.reviewCount === "number" ? r.reviewCount : 0,
-            thumbnailUrl: undefined,
-          })) ?? []
+        const mapped: DjSet[] = await getTopSets(20)
 
         if (!cancelled) setSets(mapped)
       } catch (e: any) {

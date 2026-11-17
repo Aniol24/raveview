@@ -55,3 +55,8 @@ next-env.d.ts
 
 # ───── docker extras (opcional) ─────
 docker-compose.override.yml
+
+# ───── self-hosted data ─────
+/data
+/uploads
+.env*

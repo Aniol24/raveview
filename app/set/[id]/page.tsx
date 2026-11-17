@@ -12,20 +12,7 @@ import type { DjSet } from "@/lib/types"
 import { getThumbnailUrl, niceMonth, formatDuration } from "@/lib/platform"
 import { useSoundCloudThumb } from "@/hooks/use-soundcloud-thumb"
 import { PlatformBadge } from "@/components/platform-badge"
-import { supabaseBrowser } from "@/lib/supabase-client"
-
-type ReviewRow = {
-  rating: number
-  comment: string | null
-  was_present: boolean
-  created_at: string
-  user_id: string
-  profiles: Array<{
-    username: string | null
-    display_name: string | null
-    avatar_url: string | null
-  }> | null
-}
+import { getMe, getSetWithReviews, upsertReview } from "@/lib/actions"
 
 export default function SetDetailPage() {
   const params = useParams()
@@ -57,70 +44,20 @@ export default function SetDetailPage() {
       setError(null)
 
       try {
-        const { data: { user } } = await supabaseBrowser.auth.getUser()
-        if (!cancelled) setCurrentUserId(user?.id ?? null)
+        const [me, data] = await Promise.all([getMe(), getSetWithReviews(setId)])
+        if (!cancelled) setCurrentUserId(me?.id ?? null)
+        if (!data) throw new Error("No se encontró este set.")
+        if (!cancelled) setSetData(data.set)
 
-        const { data: setRow, error: setErr } = await supabaseBrowser
-          .from("dj_sets_public")
-          .select("*")
-          .eq("id", setId)
-          .maybeSingle()
-
-        if (setErr) throw new Error(setErr.message)
-        if (!setRow) throw new Error("No se encontró este set.")
-
-        const djset: DjSet = {
-          id: setRow.id,
-          title: setRow.title,
-          artist: setRow.artist,
-          url: setRow.url,
-          platform: setRow.platform,
-          durationSec: setRow.durationSec ?? undefined,
-          uploadedAt: setRow.uploadedAt ?? undefined,
-          rating: typeof setRow.rating === "number" ? setRow.rating : 0,
-          reviewCount: typeof setRow.reviewCount === "number" ? setRow.reviewCount : 0,
-          thumbnailUrl: undefined,
-        }
-        if (!cancelled) setSetData(djset)
-
-        const { data: revRows, error: revErr } = await supabaseBrowser
-          .from("reviews")
-          .select(`
-            rating,
-            comment,
-            was_present,
-            created_at,
-            user_id,
-            profiles:profiles (
-              username,
-              display_name,
-              avatar_url
-            )
-          `)
-          .eq("set_id", setId)
-          .order("created_at", { ascending: false })
-
-        if (revErr) throw new Error(revErr.message)
-
-        const mapped =
-        (revRows as any[]).map((r) => ({
-          userId: r.user_id,
-          userName:
-            r.profiles?.display_name ??
-            r.profiles?.username ??
-            "Anónimo",
-          avatarUrl: r.profiles?.avatar_url ?? null,
+        const mapped = data.reviews.map((r) => ({
+          userId: r.userId,
+          userName: r.userName,
+          avatarUrl: r.avatarUrl,
           rating: r.rating,
-          comment: r.comment ?? "",
-          wasPresent: r.was_present,
-          date: new Date(r.created_at).toLocaleDateString("es-ES", {
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-          }),
-        })) ?? []
-
-
+          comment: r.comment,
+          wasPresent: r.wasPresent,
+          date: new Date(r.createdAt).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }),
+        }))
 
         if (!cancelled) setReviews(mapped)
       } catch (e: any) {
@@ -196,34 +133,14 @@ export default function SetDetailPage() {
     }
 
     try {
-      const { data: { user }, error: userErr } = await supabaseBrowser.auth.getUser()
-      if (userErr) throw new Error(userErr.message)
-      if (!user) throw new Error("Debes estar logueado para reseñar.")
-
-      const { data: profile, error: profileErr } = await supabaseBrowser
-        .from("profiles")
-        .select("display_name, username, avatar_url")
-        .eq("id", user.id)
-        .maybeSingle()
-
-      if (profileErr) throw new Error(profileErr.message)
-
-      const { error: insertErr } = await supabaseBrowser
-        .from("reviews")
-        .insert({
-          set_id: setId,
-          user_id: user.id,
-          rating: review.rating,
-          comment: review.comment,
-          was_present: review.wasPresent,
-        })
-
-      if (insertErr) throw new Error(insertErr.message)
+      const [me, res] = [await getMe(), await upsertReview(setId, review)]
+      if (res.error) throw new Error(res.error)
+      if (!me) throw new Error("Debes estar logueado para reseñar.")
 
       const newReview = {
-        userId: user.id,
-        userName: profile?.display_name ?? profile?.username ?? "Tú",
-        avatarUrl: profile?.avatar_url ?? null,
+        userId: me.id,
+        userName: me.display_name ?? me.username ?? "Tú",
+        avatarUrl: me.avatar_url ?? null,
         rating: review.rating,
         comment: review.comment,
         wasPresent: review.wasPresent,
@@ -251,18 +168,8 @@ export default function SetDetailPage() {
     if (!currentUserId) return
 
     try {
-      const { error } = await supabaseBrowser
-        .from("reviews")
-        .update({
-          rating: updated.rating,
-          comment: updated.comment,
-          was_present: updated.wasPresent,
-          updated_at: new Date().toISOString()
-        })
-        .eq("set_id", setId)
-        .eq("user_id", currentUserId)
-
-      if (error) throw new Error(error.message)
+      const { error } = await upsertReview(setId, updated)
+      if (error) throw new Error(error)
 
       setReviews(prev =>
         prev.map(r =>

@@ -1,54 +1,29 @@
 import { redirect } from "next/navigation"
 import { Navbar } from "@/components/navbar"
-import { supabaseServer } from "@/lib/supabase-server"
+import { getUser } from "@/lib/auth"
+import { query, queryOne } from "@/lib/db"
 import { AvatarUploader } from "@/components/avatar-uploader"
 import { Separator } from "@/components/ui/separator"
 
 export const dynamic = "force-dynamic"
 
 export default async function ProfilePage() {
-  const supabase = await supabaseServer()
+  const user = await getUser()
+  if (!user) redirect("/login")
 
-  const userRes = await supabase.auth.getUser()
-  if (userRes.error || !userRes.data.user) redirect("/login")
-
-  const user = userRes.data.user
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, username, display_name, avatar_url, created_at, followers_count, following_count")
-    .eq("id", user.id)
-    .maybeSingle()
-
-  const { data: reviews } = await supabase
-    .from("reviews")
-    .select("id, rating, comment, created_at, set_id")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false })
-
-  const safeReviews = reviews ?? []
+  const profile = await queryOne("SELECT id, username::text, display_name, avatar_url, created_at, followers_count, following_count FROM profiles WHERE id = $1", [user.id])
+  const safeReviews = await query("SELECT id, rating, comment, created_at, set_id FROM reviews WHERE user_id = $1 ORDER BY created_at DESC", [user.id])
 
   let setsById: Record<string, any> = {}
-
   if (safeReviews.length > 0) {
     const unique = [...new Set(safeReviews.map((r) => r.set_id))]
-    const { data: sets } = await supabase
-      .from("dj_sets")
-      .select("id, title, artist_name, thumbnail_url, platform")
-      .in("id", unique)
-
-    if (sets) {
-      setsById = sets.reduce((acc, set) => {
-        acc[set.id] = set
-        return acc
-      }, {} as Record<string, any>)
-    }
+    const sets = await query("SELECT id, title, artist_name, thumbnail_url, platform FROM dj_sets WHERE id = ANY($1::uuid[])", [unique])
+    setsById = Object.fromEntries(sets.map((s) => [s.id, s]))
   }
 
   const displayName =
     profile?.display_name ||
     profile?.username ||
-    user.user_metadata?.full_name ||
     "Usuario"
 
   const initials = displayName

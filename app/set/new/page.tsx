@@ -14,7 +14,7 @@ import { Separator } from "@/components/ui/separator"
 import { Loader2 } from "lucide-react"
 
 import { fetchSetMetadata, createSet } from "./actions"
-import { supabaseBrowser } from "@/lib/supabase-client"
+import { getMe } from "@/lib/actions"
 
 const urlSchema = z.object({
   url: z.string().url("Pon una URL válida de YouTube o SoundCloud"),
@@ -48,17 +48,11 @@ export default function NewSetPage() {
 
   useEffect(() => {
     async function checkAdmin() {
-      const { data: { user } } = await supabaseBrowser.auth.getUser()
-      if (!user) {
+      const profile = await getMe()
+      if (!profile) {
         router.push("/login")
         return
       }
-
-      const { data: profile } = await supabaseBrowser
-        .from("profiles")
-        .select("is_admin")
-        .eq("id", user.id)
-        .maybeSingle()
 
       if (!profile?.is_admin) {
         router.push("/")

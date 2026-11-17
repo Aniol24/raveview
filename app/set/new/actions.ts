@@ -1,6 +1,7 @@
 "use server"
 
-import { supabaseServer } from "@/lib/supabase-server"
+import { getUser } from "@/lib/auth"
+import { query, queryOne } from "@/lib/db"
 
 type Platform = "youtube" | "soundcloud"
 
@@ -261,24 +262,12 @@ export async function fetchSetMetadata(rawUrl: string) {
   throw new Error("Plataforma no soportada")
 }
 
-async function ensureProfileExists(userId: string) {
-  const supabase = await supabaseServer()
-
-
-  const { data: existing } = await supabase
-    .from("profiles")
-    .select("id")
-    .eq("id", userId)
-    .maybeSingle()
-
-  if (existing?.id) return
-
-  const { error: insErr } = await supabase
-    .from("profiles")
-    .insert({ id: userId })
-  if (insErr && !(insErr as any).message?.includes("duplicate")) {
-    throw new Error(insErr.message)
-  }
+async function requireAdmin() {
+  const user = await getUser()
+  if (!user) throw new Error("No estás autenticado.")
+  const p = await queryOne<{ is_admin: boolean }>("SELECT is_admin FROM profiles WHERE id = $1", [user.id])
+  if (!p?.is_admin) throw new Error("Solo los administradores pueden añadir sets.")
+  return user
 }
 
 export async function createSet(input: {
@@ -290,70 +279,32 @@ export async function createSet(input: {
   durationSec?: number
   uploadedAt?: string
 }) {
-  const supabase = await supabaseServer()
-
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) throw new Error("No estás autenticado.")
-
-  await ensureProfileExists(user.id)
-
+  const user = await requireAdmin()
+  if (input.platform !== "youtube" && input.platform !== "soundcloud") throw new Error("Plataforma no soportada")
   const url = canonicalizeUrl(input.url)
 
-  const { data: found } = await supabase
-    .from("dj_sets")
-    .select("id")
-    .eq("url", url)
-    .maybeSingle()
-
-  if (found?.id) return { id: found.id }
-
-  const { data, error } = await supabase
-    .from("dj_sets")
-    .insert({
-      title: input.title,
-      artist_name: input.artist,
+  // Si ya existe un set con esa URL, se devuelve el existente
+  const row = await queryOne<{ id: string }>(
+    `WITH ins AS (
+       INSERT INTO dj_sets (title, artist_name, url, platform, duration_sec, uploaded_at, thumbnail_url, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (url) DO NOTHING
+       RETURNING id)
+     SELECT id FROM ins UNION ALL SELECT id FROM dj_sets WHERE url = $3 LIMIT 1`,
+    [
+      String(input.title ?? "").slice(0, 300),
+      String(input.artist ?? "").slice(0, 200),
       url,
-      platform: input.platform,       
-      duration_sec: input.durationSec ?? null,
-      uploaded_at: input.uploadedAt ?? null,
-      thumbnail_url: input.thumbnailUrl ?? null,
-      created_by: user.id,
-    })
-    .select("id")
-    .single()
-
-  if (error) {
-    const msg = error.message || ""
-    const isDuplicate =
-      (error as any).code === "23505" ||
-      msg.includes("duplicate key value") ||
-      msg.includes("url")
-    if (isDuplicate) {
-      const again = await supabase
-        .from("dj_sets")
-        .select("id")
-        .eq("url", url)
-        .maybeSingle()
-      if (again.data?.id) return { id: again.data.id }
-    }
-    throw new Error(error.message)
-  }
-
-  return { id: data!.id }
+      input.platform,
+      input.durationSec ?? null,
+      input.uploadedAt ?? null,
+      input.thumbnailUrl ?? null,
+      user.id,
+    ]
+  )
+  return { id: row!.id }
 }
 
 export async function findSetByUrl(url: string): Promise<{ id: string } | null> {
-  const supabase = await supabaseServer()
-
-  const { data, error } = await supabase
-    .from("dj_sets")
-    .select("id")
-    .eq("url", url)
-    .maybeSingle()
-
-  if (error && (error as any).code !== "PGRST116") {
-    throw new Error(error.message)
-  }
-  return data ?? null
+  return queryOne<{ id: string }>("SELECT id FROM dj_sets WHERE url = $1", [url])
 }

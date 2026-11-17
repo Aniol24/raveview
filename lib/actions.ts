@@ -1,0 +1,272 @@
+"use server"
+
+// Acciones de servidor que sustituyen a las llamadas directas a Supabase desde el navegador.
+// La autorización que antes hacía RLS se hace aquí: siempre a partir del usuario de la sesión.
+
+import { mkdir, writeFile, readdir, unlink } from "node:fs/promises"
+import path from "node:path"
+import { revalidatePath } from "next/cache"
+import { query, queryOne } from "@/lib/db"
+import { createSession, destroySession, getUser, hashPassword, requireUser, verifyPassword } from "@/lib/auth"
+import type { DjSet } from "@/lib/types"
+import { AVATAR_DIR } from "@/lib/uploads"
+
+type Result = { error?: string }
+
+/* ───────── Auth ───────── */
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function slugify(s: string) {
+  return s
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_.]+/g, "")
+    .slice(0, 24)
+}
+
+async function uniqueUsername(base: string) {
+  let candidate = slugify(base)
+  if (candidate.length < 3) candidate = `user${candidate}`
+  for (let i = 0; i < 20; i++) {
+    const name = i === 0 ? candidate : `${candidate}${Math.floor(Math.random() * 10000)}`
+    const taken = await queryOne("SELECT 1 FROM profiles WHERE username = $1", [name])
+    if (!taken) return name
+  }
+  return `user${Date.now()}`
+}
+
+export async function login(email: string, password: string): Promise<Result> {
+  const user = await queryOne<{ id: string; password_hash: string }>(
+    "SELECT id, password_hash FROM users WHERE email = $1",
+    [String(email).trim()]
+  )
+  // Se verifica siempre algo para no revelar si el email existe por tiempo de respuesta
+  const ok = await verifyPassword(String(password), user?.password_hash ?? "scrypt$AAAA$AAAA")
+  if (!user || !ok) return { error: "Email o contraseña incorrectos" }
+  await createSession(user.id)
+  return {}
+}
+
+export async function register(email: string, password: string, displayName: string): Promise<Result> {
+  email = String(email).trim()
+  displayName = String(displayName).trim().slice(0, 60)
+  if (!EMAIL_RE.test(email)) return { error: "Email inválido" }
+  if (String(password).length < 8) return { error: "La contraseña debe tener al menos 8 caracteres" }
+  if (displayName.length < 2) return { error: "Nombre demasiado corto" }
+
+  const exists = await queryOne("SELECT 1 FROM users WHERE email = $1", [email])
+  if (exists) return { error: "Ya existe una cuenta con ese email" }
+
+  const hash = await hashPassword(password)
+  const username = await uniqueUsername(displayName || email.split("@")[0])
+  const user = await queryOne<{ id: string }>(
+    `WITH u AS (INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id)
+     INSERT INTO profiles (id, username, display_name) SELECT id, $3, $4 FROM u RETURNING id`,
+    [email, hash, username, displayName]
+  )
+  await createSession(user!.id)
+  return {}
+}
+
+export async function logout() {
+  await destroySession()
+}
+
+/* ───────── Perfil del usuario actual ───────── */
+
+export type Me = {
+  id: string
+  username: string
+  display_name: string | null
+  avatar_url: string | null
+  is_admin: boolean
+}
+
+export async function getMe(): Promise<Me | null> {
+  const user = await getUser()
+  if (!user) return null
+  return queryOne<Me>(
+    "SELECT id, username::text, display_name, avatar_url, is_admin FROM profiles WHERE id = $1",
+    [user.id]
+  )
+}
+
+/* ───────── Sets ───────── */
+
+const SET_COLS = `id, title, artist, url, platform, "durationSec", "uploadedAt", "thumbnailUrl", rating, "reviewCount"`
+
+function toDjSet(r: any): DjSet {
+  return {
+    id: r.id,
+    title: r.title,
+    artist: r.artist,
+    url: r.url,
+    platform: r.platform,
+    durationSec: r.durationSec ?? undefined,
+    uploadedAt: r.uploadedAt ?? undefined,
+    rating: r.rating ?? 0,
+    reviewCount: r.reviewCount ?? 0,
+    thumbnailUrl: undefined, // como antes: las tarjetas resuelven la miniatura por su cuenta
+  }
+}
+
+export async function getTopSets(limit = 20): Promise<DjSet[]> {
+  const rows = await query(
+    `SELECT ${SET_COLS} FROM dj_sets_public
+      ORDER BY rating DESC, "reviewCount" DESC, "uploadedAt" DESC NULLS LAST
+      LIMIT $1`,
+    [Math.min(limit, 100)]
+  )
+  return rows.map(toDjSet)
+}
+
+export async function getRecentSets(offset: number, limit: number): Promise<DjSet[]> {
+  const rows = await query(
+    `SELECT ${SET_COLS} FROM dj_sets_public
+      ORDER BY "uploadedAt" DESC NULLS LAST, created_at DESC
+      OFFSET $1 LIMIT $2`,
+    [Math.max(0, offset | 0), Math.min(limit | 0, 100)]
+  )
+  return rows.map(toDjSet)
+}
+
+const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`
+
+export async function searchSets(q: string): Promise<DjSet[]> {
+  const rows = await query(
+    `SELECT ${SET_COLS} FROM dj_sets_public
+      WHERE title ILIKE $1 OR artist ILIKE $1
+      ORDER BY rating DESC, "reviewCount" DESC, "uploadedAt" DESC NULLS LAST
+      LIMIT 60`,
+    [likePattern(String(q).trim())]
+  )
+  return rows.map(toDjSet)
+}
+
+export type SetReview = {
+  userId: string
+  userName: string
+  username: string
+  avatarUrl: string | null
+  rating: number
+  comment: string
+  wasPresent: boolean
+  createdAt: string
+}
+
+export async function getSetWithReviews(setId: string) {
+  const set = await queryOne(`SELECT ${SET_COLS} FROM dj_sets_public WHERE id::text = $1`, [setId])
+  if (!set) return null
+  const reviews = await query(
+    `SELECT r.user_id, r.rating, r.comment, r.was_present, r.created_at,
+            p.username::text, p.display_name, p.avatar_url
+       FROM reviews r JOIN profiles p ON p.id = r.user_id
+      WHERE r.set_id = $1
+      ORDER BY r.created_at DESC`,
+    [set.id]
+  )
+  return {
+    set: toDjSet(set),
+    reviews: reviews.map(
+      (r): SetReview => ({
+        userId: r.user_id,
+        userName: r.display_name ?? r.username ?? "Anónimo",
+        username: r.username,
+        avatarUrl: r.avatar_url,
+        rating: r.rating,
+        comment: r.comment ?? "",
+        wasPresent: r.was_present,
+        createdAt: new Date(r.created_at).toISOString(),
+      })
+    ),
+  }
+}
+
+/* ───────── Reseñas ───────── */
+
+function cleanReview(input: { rating: number; comment: string; wasPresent: boolean }) {
+  const rating = Math.round(Number(input.rating))
+  if (!(rating >= 1 && rating <= 10)) throw new Error("La nota debe estar entre 1 y 10")
+  return { rating, comment: String(input.comment ?? "").slice(0, 5000), wasPresent: !!input.wasPresent }
+}
+
+export async function upsertReview(
+  setId: string,
+  input: { rating: number; comment: string; wasPresent: boolean }
+): Promise<Result> {
+  const user = await getUser()
+  if (!user) return { error: "Debes estar logueado para reseñar." }
+  const r = cleanReview(input)
+  await query(
+    `INSERT INTO reviews (set_id, user_id, rating, comment, was_present)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (set_id, user_id)
+     DO UPDATE SET rating = EXCLUDED.rating, comment = EXCLUDED.comment,
+                   was_present = EXCLUDED.was_present, updated_at = now()`,
+    [setId, user.id, r.rating, r.comment, r.wasPresent]
+  )
+  revalidatePath(`/set/${setId}`)
+  return {}
+}
+
+/* ───────── Seguir ───────── */
+
+export async function setFollow(targetUserId: string, follow: boolean): Promise<Result> {
+  const user = await getUser()
+  if (!user) return { error: "No estás autenticado." }
+  if (user.id === targetUserId) return { error: "No puedes seguirte a ti mismo." }
+  if (follow) {
+    await query(
+      "INSERT INTO follows (follower_id, following_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+      [user.id, targetUserId]
+    )
+  } else {
+    await query("DELETE FROM follows WHERE follower_id = $1 AND following_id = $2", [user.id, targetUserId])
+  }
+  return {}
+}
+
+/* ───────── Buscar usuarios ───────── */
+
+export async function searchUsers(q: string) {
+  const user = await getUser()
+  return query<{ id: string; username: string; display_name: string | null; avatar_url: string | null }>(
+    `SELECT id, username::text, display_name, avatar_url FROM profiles
+      WHERE (username ILIKE $1 OR display_name ILIKE $1) AND id IS DISTINCT FROM $2
+      ORDER BY username LIMIT 8`,
+    [likePattern(String(q).trim()), user?.id ?? null]
+  )
+}
+
+/* ───────── Avatar ───────── */
+
+const AVATAR_TYPES: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+}
+
+export async function uploadAvatar(form: FormData): Promise<Result & { url?: string }> {
+  const user = await requireUser()
+  const file = form.get("file")
+  if (!(file instanceof File)) return { error: "Archivo no válido" }
+  const ext = AVATAR_TYPES[file.type]
+  if (!ext) return { error: "Formato no soportado (PNG, JPG, WEBP o GIF)" }
+  if (file.size > 300 * 1024) return { error: "La imagen es demasiado grande (máx 300 KB)." }
+
+  await mkdir(AVATAR_DIR, { recursive: true })
+  // borra avatares anteriores de este usuario (otras extensiones)
+  for (const f of await readdir(AVATAR_DIR)) {
+    if (f.startsWith(`${user.id}.`)) await unlink(path.join(AVATAR_DIR, f)).catch(() => {})
+  }
+  const name = `${user.id}.${ext}`
+  await writeFile(path.join(AVATAR_DIR, name), Buffer.from(await file.arrayBuffer()))
+
+  const url = `/api/avatars/${name}?v=${Date.now()}`
+  await query("UPDATE profiles SET avatar_url = $1 WHERE id = $2", [url, user.id])
+  revalidatePath("/profile")
+  return { url }
+}

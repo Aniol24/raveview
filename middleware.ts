@@ -1,59 +1,22 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
-import { createServerClient } from "@supabase/ssr"
 
-const PUBLIC_PREFIXES = ["/login", "/auth", "/api/auth", "/_next","/_next/image" ,"/favicon", "/api/public"]
-const PUBLIC_EXACT = ["/","/hooks", "/api/soundcloud/thumbnail"] 
+// Solo comprueba que haya cookie de sesión (el middleware corre en edge, sin acceso a Postgres).
+// La validación real de la sesión se hace en el servidor (lib/auth.ts) en cada página/acción.
+const PUBLIC_PREFIXES = ["/login", "/auth", "/api/auth", "/api/avatars", "/_next", "/favicon", "/api/public", "/logo", "/img"]
+const PUBLIC_EXACT = ["/", "/hooks", "/api/soundcloud/thumbnail"]
 
-export async function middleware(req: NextRequest) {
-  let res = NextResponse.next({
-    request: {
-      headers: req.headers,
-    },
-  })
+export function middleware(req: NextRequest) {
+  const { pathname } = req.nextUrl
+  const isPublic = PUBLIC_PREFIXES.some((p) => pathname.startsWith(p)) || PUBLIC_EXACT.includes(pathname)
 
-  const url = req.nextUrl
-  const pathname = url.pathname
-
-  const PUBLIC_PREFIXES = ["/login", "/auth", "/api/auth", "/_next", "/_next/image", "/favicon", "/api/public"]
-  const PUBLIC_EXACT = ["/", "/hooks", "/api/soundcloud/thumbnail"]
-
-  const isPublic =
-    PUBLIC_PREFIXES.some((p) => pathname.startsWith(p)) ||
-    PUBLIC_EXACT.includes(pathname)
-
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        get: (name) => req.cookies.get(name)?.value,
-        set: (name, value, opts) => {
-          // VERY IMPORTANT: modify the response cookie
-          res = NextResponse.next()
-          res.cookies.set(name, value, opts)
-        },
-        remove: (name, opts) => {
-          res = NextResponse.next()
-          res.cookies.set(name, "", opts)
-        },
-      },
-    }
-  )
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!isPublic && !user) {
+  if (!isPublic && !req.cookies.get("rv_session")) {
     const redirectUrl = new URL("/login", req.url)
     redirectUrl.searchParams.set("redirectedFrom", pathname)
     return NextResponse.redirect(redirectUrl)
   }
-
-  return res
+  return NextResponse.next()
 }
-
 
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml).*)"],

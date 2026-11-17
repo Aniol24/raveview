@@ -1,5 +1,5 @@
 "use client"
-import { supabaseBrowser } from "@/lib/supabase-client"
+import { logout } from "@/lib/actions"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 
@@ -7,7 +7,7 @@ export function LogoutButton() {
   const router = useRouter()
   return (
     <Button variant="ghost" onClick={async () => {
-      await supabaseBrowser.auth.signOut()
+      await logout()
       router.push("/login")
       router.refresh()
     }}>

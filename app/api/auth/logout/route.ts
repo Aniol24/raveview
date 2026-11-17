@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server"
-import { supabaseServer } from "@/lib/supabase-server"
+import { destroySession } from "@/lib/auth"
 
 export async function POST() {
-  const supabase = await supabaseServer()
-
-  await supabase.auth.signOut()
+  await destroySession()
   return NextResponse.json({ ok: true })
 }

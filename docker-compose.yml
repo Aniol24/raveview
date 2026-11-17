@@ -1,0 +1,42 @@
+# Despliegue en el servidor. El túnel de Cloudflare (~/dev/cloudflared, host network)
+# llega por loopback: http://localhost:3010 → raveview.aniol.dev
+# Postgres no publica puertos: solo lo ve la app por la red interna del compose.
+name: raveview
+
+services:
+  web:
+    build:
+      context: .
+      secrets: [env]
+    image: raveview:latest
+    container_name: raveview
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:3010:3000"
+    volumes:
+      - ./data/uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    container_name: raveview-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: raveview
+      POSTGRES_DB: raveview
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U raveview -d raveview"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+secrets:
+  env:
+    file: .env

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { supabaseBrowser } from "@/lib/supabase-client"
+import { searchUsers } from "@/lib/actions"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 
@@ -46,16 +46,7 @@ export default function SearchUsers({ currentUserId }: { currentUserId: string }
     const t = setTimeout(async () => {
       setLoading(true)
       try {
-        const pattern = `%${trimmed}%`
-
-        const { data, error } = await supabaseBrowser
-          .from("profiles")
-          .select("id, username, display_name, avatar_url")
-          .or(`username.ilike.${pattern},display_name.ilike.${pattern}`)
-          .neq("id", currentUserId)
-          .limit(8)
-
-        if (error) throw error
+        const data = await searchUsers(trimmed)
         setResults((data ?? []) as UserRow[])
         setOpen(true)
         setActiveIndex(-1)

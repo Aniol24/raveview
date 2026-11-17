@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import { supabaseBrowser } from "@/lib/supabase-client"
+import { setFollow } from "@/lib/actions"
 import { Button } from "@/components/ui/button"
 import { useRouter } from "next/navigation"
 
@@ -18,33 +18,11 @@ export default function FollowButton({
 
   const toggleFollow = () => {
     startTransition(async () => {
-      const { data: auth } = await supabaseBrowser.auth.getUser()
-      const user = auth?.user
-      if (!user) return
-
-      if (isFollowing) {
-        const { error } = await supabaseBrowser
-          .from("follows")
-          .delete()
-          .eq("follower_id", user.id)
-          .eq("following_id", targetUserId)
-
-        if (!error) {
-          setIsFollowing(false)
-          router.refresh()  
-        }
-      } else {
-        const { error } = await supabaseBrowser
-          .from("follows")
-          .insert({
-            follower_id: user.id,
-            following_id: targetUserId,
-          })
-
-        if (!error) {
-          setIsFollowing(true)
-          router.refresh() 
-        }
+      const next = !isFollowing
+      const { error } = await setFollow(targetUserId, next)
+      if (!error) {
+        setIsFollowing(next)
+        router.refresh()
       }
     })
   }

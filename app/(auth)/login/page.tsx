@@ -6,7 +6,7 @@ import { z } from "zod"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
-import { supabaseBrowser } from "@/lib/supabase-client"
+import { login, register } from "@/lib/actions"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -21,8 +21,8 @@ const loginSchema = z.object({
 
 const registerSchema = z.object({
   email: z.string().email("Email inválido"),
-  password: z.string().min(6, "Mínimo 6 caracteres"),
-  confirm_password: z.string().min(6, "Mínimo 6 caracteres"),
+  password: z.string().min(8, "Mínimo 8 caracteres"),
+  confirm_password: z.string().min(8, "Mínimo 8 caracteres"),
   display_name: z.string().min(2, "Mínimo 2 caracteres"),
 }).refine((data) => data.password === data.confirm_password, {
   message: "Las contraseñas no coinciden",
@@ -46,30 +46,14 @@ export default function AuthPage() {
     defaultValues: { email: "", password: "", confirm_password: "", display_name: "" },
   })
 
-  const syncSessionToServer = async () => {
-    const { data: { session } } = await supabaseBrowser.auth.getSession()
-    if (!session) return
-    await fetch("/api/auth/set", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        access_token: session.access_token,
-        refresh_token: session.refresh_token,
-      }),
-    })
-  }
-
   const onLogin = (v: z.infer<typeof loginSchema>) =>
     startTransition(async () => {
       setErr(null); setMsg(null)
-      const { error } = await supabaseBrowser.auth.signInWithPassword(v)
+      const { error } = await login(v.email, v.password)
       if (error) {
-        setErr(error.message)
+        setErr(error)
         return
       }
-
-      await syncSessionToServer()
-
       router.push("/")
       router.refresh()
     })
@@ -77,23 +61,13 @@ export default function AuthPage() {
   const onRegister = (v: z.infer<typeof registerSchema>) =>
     startTransition(async () => {
       setErr(null); setMsg(null)
-
-      const { error } = await supabaseBrowser.auth.signUp({
-        email: v.email,
-        password: v.password,
-        options: {
-          data: { display_name: v.display_name },
-          emailRedirectTo: typeof window !== "undefined" ? `${location.origin}/login` : undefined,
-        },
-      })
-
+      const { error } = await register(v.email, v.password, v.display_name)
       if (error) {
-        setErr(error.message)
+        setErr(error)
         return
       }
-
-      setMsg("Revisa tu email para confirmar la cuenta y luego inicia sesión.")
-      setTab("login")
+      router.push("/")
+      router.refresh()
     })
 
   return (

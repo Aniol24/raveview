@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation"
 import { Navbar } from "@/components/navbar"
-import { supabaseServer } from "@/lib/supabase-server"
+import { getUser } from "@/lib/auth"
+import { query, queryOne } from "@/lib/db"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Separator } from "@/components/ui/separator"
 import FollowButton from "../../../components/follow-button"
@@ -13,56 +14,23 @@ export default async function PublicProfilePage({
   params: Promise<{ username: string }>
 }) {
   const { username } = await params
-  const supabase = await supabaseServer()
+  const currentUser = await getUser()
 
-  const { data: userRes } = await supabase.auth.getUser()
-  const currentUser = userRes?.user ?? null
+  const profile = await queryOne("SELECT id, username::text, display_name, avatar_url, created_at, followers_count, following_count FROM profiles WHERE username = $1", [username])
+  if (!profile) notFound()
 
-  const { data: profile, error } = await supabase
-    .from("profiles")
-    .select("id, username, display_name, avatar_url, created_at, followers_count, following_count")
-    .eq("username", username)
-    .maybeSingle()
-
-  if (!profile || error) notFound()
-
-  const { data: reviews } = await supabase
-    .from("reviews")
-    .select("id, rating, comment, created_at, set_id")
-    .eq("user_id", profile.id)
-    .order("created_at", { ascending: false })
-
-  const safeReviews = reviews ?? []
+  const safeReviews = await query("SELECT id, rating, comment, created_at, set_id FROM reviews WHERE user_id = $1 ORDER BY created_at DESC", [profile.id])
 
   let setsById: Record<string, any> = {}
-
   if (safeReviews.length > 0) {
     const unique = [...new Set(safeReviews.map((r) => r.set_id))]
-    const { data: sets } = await supabase
-      .from("dj_sets")
-      .select("id, title, artist_name, thumbnail_url, platform")
-      .in("id", unique)
-
-    if (sets) {
-      setsById = sets.reduce((acc, set) => {
-        acc[set.id] = set
-        return acc
-      }, {} as Record<string, any>)
-    }
+    const sets = await query("SELECT id, title, artist_name, thumbnail_url, platform FROM dj_sets WHERE id = ANY($1::uuid[])", [unique])
+    setsById = Object.fromEntries(sets.map((s) => [s.id, s]))
   }
 
-  let isFollowing = false
-
-  if (currentUser) {
-    const { data: followRow } = await supabase
-      .from("follows")
-      .select("*")
-      .eq("follower_id", currentUser.id)
-      .eq("following_id", profile.id)
-      .maybeSingle()
-
-    isFollowing = !!followRow
-  }
+  const isFollowing = currentUser
+    ? !!(await queryOne("SELECT 1 FROM follows WHERE follower_id = $1 AND following_id = $2", [currentUser.id, profile.id]))
+    : false
 
   const displayName =
     profile.display_name ||

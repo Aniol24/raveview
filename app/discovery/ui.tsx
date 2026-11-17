@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { FeedMasonry } from "@/components/feed-masonry"
-import { supabaseBrowser } from "@/lib/supabase-client"
+import { getRecentSets, searchSets } from "@/lib/actions"
 import type { DjSet } from "@/lib/types"
 import { Search, Loader2 } from "lucide-react"
 import wallpaper from "@/public/img/wallpaper.jpg"
@@ -31,34 +31,13 @@ export default function DiscoveryClient() {
   const q = useMemo(() => query.trim(), [query])
   const canSearch = q.length >= 2
 
-  const mapRows = (data: any[] | null): DjSet[] =>
-    data?.map((r: any) => ({
-      id: r.id,
-      title: r.title,
-      artist: r.artist,
-      url: r.url,
-      platform: r.platform,
-      durationSec: r.durationSec ?? undefined,
-      uploadedAt: r.uploadedAt ?? undefined,
-      rating: typeof r.rating === "number" ? r.rating : 0,
-      reviewCount: typeof r.reviewCount === "number" ? r.reviewCount : 0,
-      thumbnailUrl: undefined,
-    })) ?? []
 
   useEffect(() => {
     setQuery((sp.get("q") ?? "").trim())
   }, [sp])
 
   const loadFallbackPage = async (offset: number, append: boolean) => {
-    const { data, error } = await supabaseBrowser
-      .from("dj_sets_public")
-      .select("*")
-      .order("uploadedAt", { ascending: false })
-      .range(offset, offset + PAGE_SIZE - 1)
-
-    if (error) throw new Error(error.message)
-
-    const page = mapRows(data as any[])
+    const page = await getRecentSets(offset, PAGE_SIZE)
     setFallbackHasMore(page.length === PAGE_SIZE)
     setFallbackOffset(offset + page.length)
     setFallbackSets((prev) => (append ? [...prev, ...page] : page))
@@ -75,19 +54,7 @@ export default function DiscoveryClient() {
         return
       }
 
-      const pattern = `%${q}%`
-      const { data, error } = await supabaseBrowser
-        .from("dj_sets_public")
-        .select("*")
-        .or(`title.ilike.${pattern},artist.ilike.${pattern}`)
-        .order("rating", { ascending: false })
-        .order("reviewCount", { ascending: false })
-        .order("uploadedAt", { ascending: false })
-        .limit(60)
-
-      if (error) throw new Error(error.message)
-
-      const found = mapRows(data as any[])
+      const found = await searchSets(q)
       if (found.length > 0) {
         setResults(found)
       } else {

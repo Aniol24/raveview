@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 import { Navbar } from "@/components/navbar"
-import { supabaseServer } from "@/lib/supabase-server"
+import { getUser } from "@/lib/auth"
+import { query } from "@/lib/db"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Card, CardContent } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
@@ -9,53 +10,31 @@ import SearchUsers from "@/components/search-users"
 export const dynamic = "force-dynamic"
 
 export default async function FriendsPage() {
-  const supabase = await supabaseServer()
+  const user = await getUser()
+  if (!user) redirect("/login")
 
-  const { data: userRes } = await supabase.auth.getUser()
-  if (!userRes?.user) redirect("/login")
-  const user = userRes.user
+  // Últimas reseñas de la gente a la que sigo
+  const rows = await query(
+    `SELECT r.id, r.rating, r.comment, r.created_at, r.set_id,
+            p.id AS p_id, p.display_name, p.username::text, p.avatar_url
+       FROM follows f
+       JOIN reviews r  ON r.user_id = f.following_id
+       JOIN profiles p ON p.id = r.user_id
+      WHERE f.follower_id = $1
+      ORDER BY r.created_at DESC
+      LIMIT 20`,
+    [user.id]
+  )
+  const friendReviews = rows.map((r) => ({
+    id: r.id, rating: r.rating, comment: r.comment, created_at: r.created_at, set_id: r.set_id,
+    profiles: { id: r.p_id, display_name: r.display_name, username: r.username, avatar_url: r.avatar_url },
+  }))
 
-  const { data: follows } = await supabase
-    .from("follows")
-    .select("following_id")
-    .eq("follower_id", user.id)
-
-  const friendIds = follows?.map((f) => f.following_id) ?? []
-
-  let friendReviews: any[] = []
   let setsById: Record<string, any> = {}
-
-  if (friendIds.length > 0) {
-    const { data } = await supabase
-      .from("reviews")
-      .select(`
-        id,
-        rating,
-        comment,
-        created_at,
-        set_id,
-        profiles:profiles(id, display_name, username, avatar_url)
-      `)
-      .in("user_id", friendIds)
-      .order("created_at", { ascending: false })
-      .limit(20)
-
-    friendReviews = data ?? []
-
-    const uniqueSetIds = [...new Set(friendReviews.map((r) => r.set_id))]
-    if (uniqueSetIds.length > 0) {
-      const { data: sets } = await supabase
-        .from("dj_sets")
-        .select("id, title, artist_name, thumbnail_url, platform")
-        .in("id", uniqueSetIds)
-
-      if (sets) {
-        setsById = sets.reduce((acc, set) => {
-          acc[set.id] = set
-          return acc
-        }, {} as Record<string, any>)
-      }
-    }
+  if (friendReviews.length > 0) {
+    const unique = [...new Set(friendReviews.map((r) => r.set_id))]
+    const sets = await query("SELECT id, title, artist_name, thumbnail_url, platform FROM dj_sets WHERE id = ANY($1::uuid[])", [unique])
+    setsById = Object.fromEntries(sets.map((s) => [s.id, s]))
   }
 
   return (

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"           
-import { supabaseBrowser } from "@/lib/supabase-client"
+import { uploadAvatar } from "@/lib/actions"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 
 const MAX_FILE_SIZE_BYTES = 300 * 1024 
@@ -42,47 +42,14 @@ export function AvatarUploader({
 
     setUploading(true)
     try {
-      const {
-        data: { user },
-        error: userErr,
-      } = await supabaseBrowser.auth.getUser()
-      if (userErr || !user) {
-        alert("No estás autenticado")
+      const fd = new FormData()
+      fd.append("file", file)
+      const { error } = await uploadAvatar(fd)
+      if (error) {
+        alert(error)
         return
       }
-
-      const ext = file.name.split(".").pop() || "png"
-      const filePath = `${user.id}.${ext}`
-
-      const { error: uploadErr } = await supabaseBrowser.storage
-        .from("avatars")
-        .upload(filePath, file, {
-          upsert: true,
-        })
-
-      if (uploadErr) {
-        console.error(uploadErr)
-        alert(uploadErr.message || "Error subiendo el avatar")
-        return
-      }
-
-      const {
-        data: { publicUrl },
-      } = supabaseBrowser.storage.from("avatars").getPublicUrl(filePath)
-
-      const { error: updateErr } = await supabaseBrowser
-        .from("profiles")
-        .update({ avatar_url: publicUrl })
-        .eq("id", user.id)
-
-      if (updateErr) {
-        console.error(updateErr)
-        alert("Avatar subido pero no se pudo guardar en el perfil")
-        return
-      }
-
       router.refresh()
-
     } finally {
       setUploading(false)
       if (fileInputRef.current) {
