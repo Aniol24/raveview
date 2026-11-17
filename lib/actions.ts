@@ -108,7 +108,7 @@ function toDjSet(r: any): DjSet {
     uploadedAt: r.uploadedAt ?? undefined,
     rating: r.rating ?? 0,
     reviewCount: r.reviewCount ?? 0,
-    thumbnailUrl: undefined, // como antes: las tarjetas resuelven la miniatura por su cuenta
+    thumbnailUrl: r.thumbnailUrl ?? undefined,
   }
 }
 
@@ -134,13 +134,39 @@ export async function getRecentSets(offset: number, limit: number): Promise<DjSe
 
 const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`
 
-export async function searchSets(q: string): Promise<DjSet[]> {
+export type BrowseSort = "recent" | "top"
+export type BrowsePlatform = "all" | "youtube" | "soundcloud"
+
+/** Listado para Descubrir: búsqueda opcional, filtro de plataforma, orden y paginación. */
+export async function browseSets(opts: {
+  q?: string
+  platform?: BrowsePlatform
+  sort?: BrowseSort
+  offset?: number
+  limit?: number
+}): Promise<DjSet[]> {
+  const params: unknown[] = []
+  const where: string[] = []
+  const q = String(opts.q ?? "").trim()
+  if (q.length >= 2) {
+    params.push(likePattern(q))
+    where.push(`(title ILIKE $${params.length} OR artist ILIKE $${params.length})`)
+  }
+  if (opts.platform === "youtube" || opts.platform === "soundcloud") {
+    params.push(opts.platform)
+    where.push(`platform = $${params.length}`)
+  }
+  const order =
+    opts.sort === "top"
+      ? `rating DESC, "reviewCount" DESC, "uploadedAt" DESC NULLS LAST`
+      : `"uploadedAt" DESC NULLS LAST, created_at DESC`
+  params.push(Math.max(0, (opts.offset ?? 0) | 0), Math.min(Math.max((opts.limit ?? 30) | 0, 1), 100))
   const rows = await query(
     `SELECT ${SET_COLS} FROM dj_sets_public
-      WHERE title ILIKE $1 OR artist ILIKE $1
-      ORDER BY rating DESC, "reviewCount" DESC, "uploadedAt" DESC NULLS LAST
-      LIMIT 60`,
-    [likePattern(String(q).trim())]
+      ${where.length ? "WHERE " + where.join(" AND ") : ""}
+      ORDER BY ${order}
+      OFFSET $${params.length - 1} LIMIT $${params.length}`,
+    params
   )
   return rows.map(toDjSet)
 }
@@ -269,4 +295,70 @@ export async function uploadAvatar(form: FormData): Promise<Result & { url?: str
   await query("UPDATE profiles SET avatar_url = $1 WHERE id = $2", [url, user.id])
   revalidatePath("/profile")
   return { url }
+}
+
+/* ───────── Actividad ───────── */
+
+export type ActivityItem = {
+  id: string
+  rating: number
+  comment: string
+  wasPresent: boolean
+  createdAt: string
+  user: { id: string; username: string; displayName: string | null; avatarUrl: string | null }
+  set: { id: string; title: string; artist: string; url: string; platform: DjSet["platform"]; thumbnailUrl?: string }
+}
+
+function toActivity(r: any): ActivityItem {
+  return {
+    id: r.id,
+    rating: r.rating,
+    comment: r.comment ?? "",
+    wasPresent: r.was_present,
+    createdAt: new Date(r.created_at).toISOString(),
+    user: { id: r.user_id, username: r.username, displayName: r.display_name, avatarUrl: r.avatar_url },
+    set: {
+      id: r.set_id,
+      title: r.title,
+      artist: r.artist_name,
+      url: r.url,
+      platform: r.platform,
+      thumbnailUrl: r.thumbnail_url ?? undefined,
+    },
+  }
+}
+
+const ACTIVITY_SQL = `
+  SELECT r.id, r.rating, r.comment, r.was_present, r.created_at, r.user_id, r.set_id,
+         p.username::text, p.display_name, p.avatar_url,
+         s.title, s.artist_name, s.url, s.platform, s.thumbnail_url
+    FROM reviews r
+    JOIN profiles p ON p.id = r.user_id
+    JOIN dj_sets  s ON s.id = r.set_id`
+
+/** Últimas reseñas con comentario de toda la comunidad. */
+export async function getRecentReviews(limit = 6): Promise<ActivityItem[]> {
+  const rows = await query(
+    `${ACTIVITY_SQL} WHERE r.comment <> '' ORDER BY r.created_at DESC LIMIT $1`,
+    [Math.min(limit, 50)]
+  )
+  return rows.map(toActivity)
+}
+
+/** Reseñas de un usuario. */
+export async function getUserReviews(userId: string): Promise<ActivityItem[]> {
+  const rows = await query(`${ACTIVITY_SQL} WHERE r.user_id = $1 ORDER BY r.created_at DESC`, [userId])
+  return rows.map(toActivity)
+}
+
+/** Reseñas de la gente que sigo. */
+export async function getFriendsActivity(limit = 30): Promise<ActivityItem[]> {
+  const user = await getUser()
+  if (!user) return []
+  const rows = await query(
+    `${ACTIVITY_SQL} JOIN follows f ON f.following_id = r.user_id AND f.follower_id = $1
+      ORDER BY r.created_at DESC LIMIT $2`,
+    [user.id, Math.min(limit, 100)]
+  )
+  return rows.map(toActivity)
 }

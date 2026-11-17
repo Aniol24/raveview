@@ -6,6 +6,13 @@ export function getPlatformFromUrl(url: string): Platform {
   return "soundcloud"
 }
 
+export function formatDurationShort(sec?: number) {
+  if (!sec) return undefined
+  const h = Math.floor(sec / 3600)
+  const m = Math.round((sec % 3600) / 60)
+  return h ? `${h} h ${String(m).padStart(2, "0")} min` : `${m} min`
+}
+
 export function formatDuration(sec?: number) {
   if (!sec && sec !== 0) return undefined
   const h = Math.floor(sec / 3600)
@@ -19,7 +26,27 @@ export function formatDuration(sec?: number) {
 export function niceMonth(iso?: string) {
   if (!iso) return undefined
   const d = new Date(iso)
-  return d.toLocaleDateString(undefined, { month: "short", year: "numeric" })
+  if (Number.isNaN(d.getTime())) return undefined
+  return d.toLocaleDateString("es-ES", { month: "short", year: "numeric" }).replace(".", "")
+}
+
+export function niceDate(iso?: string | Date) {
+  if (!iso) return undefined
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return undefined
+  return d.toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }).replace(".", "")
+}
+
+/** "hace 3 días", "hace 2 h"… para actividad reciente */
+export function timeAgo(iso?: string | Date) {
+  if (!iso) return undefined
+  const d = new Date(iso).getTime()
+  const s = Math.max(0, (Date.now() - d) / 1000)
+  if (s < 60) return "ahora"
+  if (s < 3600) return `hace ${Math.floor(s / 60)} min`
+  if (s < 86400) return `hace ${Math.floor(s / 3600)} h`
+  if (s < 86400 * 30) return `hace ${Math.floor(s / 86400)} d`
+  return niceDate(iso)
 }
 
 export function getYouTubeId(url: string): string | undefined {

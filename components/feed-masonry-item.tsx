@@ -55,9 +55,11 @@ function useGridSpan(
 export function MasonryItemWrapper({
   set,
   gridRef,
+  index = 0,
 }: {
   set: DjSet
   gridRef: React.RefObject<HTMLDivElement | null>
+  index?: number
 }) {
   const itemRef = useRef<HTMLDivElement | null>(null)
   const span = useGridSpan(itemRef, gridRef)
@@ -65,13 +67,13 @@ export function MasonryItemWrapper({
   return (
     <div
       ref={itemRef}
-      style={{ gridRowEnd: `span ${span}` }}
+      style={{ gridRowEnd: `span ${span}`, animationDelay: `${Math.min(index, 16) * 30}ms` }}
       className={cn(
-        "transition-all",
+        "rv-rise",
         set.platform === "youtube" ? "xl:col-span-1" : "col-span-1"
       )}
     >
-      <SetMasonryItem {...set} />
+      <SetMasonryItem {...set} priority={index < 4} />
     </div>
   )
 }

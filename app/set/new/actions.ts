@@ -156,6 +156,7 @@ function mapSoundCloudToSet(resource: any, inputUrl: string) {
 
 
 export async function fetchSetMetadata(rawUrl: string) {
+  await requireAdmin()
   const url = canonicalizeUrl(rawUrl)
   const platform = detectPlatform(url)
   if (!platform) throw new Error("Plataforma no soportada (YouTube o SoundCloud)")
@@ -306,5 +307,6 @@ export async function createSet(input: {
 }
 
 export async function findSetByUrl(url: string): Promise<{ id: string } | null> {
+  url = canonicalizeUrl(url)
   return queryOne<{ id: string }>("SELECT id FROM dj_sets WHERE url = $1", [url])
 }

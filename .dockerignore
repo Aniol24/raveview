@@ -7,3 +7,4 @@ docker-compose.yml
 data
 uploads
 .env*
+.claude

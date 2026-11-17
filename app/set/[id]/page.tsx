@@ -1,344 +1,191 @@
-"use client"
-
-import { useEffect, useMemo, useState } from "react"
-import { useParams } from "next/navigation"
+import type { Metadata } from "next"
+import Link from "next/link"
+import { notFound } from "next/navigation"
+import { ArrowUpRight, MapPin } from "lucide-react"
 import { Navbar } from "@/components/navbar"
-import { RatingStars } from "@/components/rating-stars"
-import { ReviewCard } from "@/components/review-card"
-import { ReviewForm } from "@/components/review-form"
-import { Badge } from "@/components/ui/badge"
-import { Calendar, Users, Sparkles, Play } from "lucide-react"
-import type { DjSet } from "@/lib/types"
-import { getThumbnailUrl, niceMonth, formatDuration } from "@/lib/platform"
-import { useSoundCloudThumb } from "@/hooks/use-soundcloud-thumb"
-import { PlatformBadge } from "@/components/platform-badge"
-import { getMe, getSetWithReviews, upsertReview } from "@/lib/actions"
+import { SetPlayer } from "@/components/set-player"
+import { ReviewComposer } from "@/components/review-composer"
+import { PlatformIcon, platformName } from "@/components/platform-badge"
+import { RatingChip, ScoreBar, formatScore } from "@/components/rating"
+import { UserAvatar } from "@/components/user-avatar"
+import { WasThere } from "@/components/review-row"
+import { getMe, getSetWithReviews } from "@/lib/actions"
+import { formatDurationShort, niceMonth, timeAgo } from "@/lib/platform"
 
-export default function SetDetailPage() {
-  const params = useParams()
-  const setId = params.id as string
+export const dynamic = "force-dynamic"
 
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
-  const [setData, setSetData] = useState<DjSet | null>(null)
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params
+  const data = await getSetWithReviews(id).catch(() => null)
+  return data ? { title: `${data.set.title} — ${data.set.artist}` } : { title: "Set no encontrado" }
+}
 
-  const [reviews, setReviews] = useState<
-    Array<{
-      userId: string
-      userName: string
-      avatarUrl: string | null
-      rating: number
-      comment: string
-      date: string
-      wasPresent: boolean
-    }>
-  >([])
+export default async function SetPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const [data, me] = await Promise.all([getSetWithReviews(id).catch(() => null), getMe()])
+  if (!data) notFound()
 
-
-  useEffect(() => {
-    let cancelled = false
-
-    async function load() {
-      setLoading(true)
-      setError(null)
-
-      try {
-        const [me, data] = await Promise.all([getMe(), getSetWithReviews(setId)])
-        if (!cancelled) setCurrentUserId(me?.id ?? null)
-        if (!data) throw new Error("No se encontró este set.")
-        if (!cancelled) setSetData(data.set)
-
-        const mapped = data.reviews.map((r) => ({
-          userId: r.userId,
-          userName: r.userName,
-          avatarUrl: r.avatarUrl,
-          rating: r.rating,
-          comment: r.comment,
-          wasPresent: r.wasPresent,
-          date: new Date(r.createdAt).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }),
-        }))
-
-        if (!cancelled) setReviews(mapped)
-      } catch (e: any) {
-        if (!cancelled) setError(e?.message ?? "Error cargando el set")
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-
-    if (setId) load()
-    return () => {
-      cancelled = true
-    }
-  }, [setId])
-
-
-  const userReview = useMemo(() => {
-    if (!currentUserId) return null
-    return reviews.find((r) => r.userId === currentUserId) ?? null
-  }, [reviews, currentUserId])
-
-  const ytThumb = useMemo(() => {
-    if (!setData?.platform || !setData?.url) return undefined
-
-    return getThumbnailUrl({
-      platform: setData.platform,
-      url: setData.url,
-      thumbnailUrl: setData.thumbnailUrl,
-    })
-  }, [setData?.platform, setData?.url, setData?.thumbnailUrl])
-
-
-  const { thumb: scThumb } = useSoundCloudThumb(
-    setData?.platform === "soundcloud" && !setData?.thumbnailUrl ? setData?.url : undefined
-  )
-
-  const finalThumb = useMemo(() => {
-    if (!setData) return undefined
-    return (
-      setData.thumbnailUrl ??
-      (setData.platform === "youtube"
-        ? ytThumb
-        : setData.platform === "soundcloud"
-        ? scThumb
-        : undefined)
-    )
-  }, [setData, ytThumb, scThumb])
-
-  const avgRating = useMemo(() => {
-    if (setData?.rating) return setData.rating
-    if (!reviews.length) return 0
-    return reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length
-  }, [reviews, setData?.rating])
-
-  const presentCount = useMemo(
-    () => reviews.filter((r) => r.wasPresent).length,
-    [reviews]
-  )
-
-  const prettyDate = setData?.uploadedAt ? niceMonth(setData.uploadedAt) : "—"
-  const prettyDuration = setData?.durationSec ? formatDuration(setData.durationSec) : null
-  const aspect = setData?.platform === "youtube" ? "15 / 9" : "1 / 1"
-
-
-  const handleSubmitReview = async (review: {
-    rating: number
-    comment: string
-    wasPresent: boolean
-  }) => {
-    if (userReview) {
-      alert("Ya has publicado una reseña en este set.")
-      return
-    }
-
-    try {
-      const [me, res] = [await getMe(), await upsertReview(setId, review)]
-      if (res.error) throw new Error(res.error)
-      if (!me) throw new Error("Debes estar logueado para reseñar.")
-
-      const newReview = {
-        userId: me.id,
-        userName: me.display_name ?? me.username ?? "Tú",
-        avatarUrl: me.avatar_url ?? null,
-        rating: review.rating,
-        comment: review.comment,
-        wasPresent: review.wasPresent,
-        date: new Date().toLocaleDateString("es-ES", {
-          day: "numeric",
-          month: "short",
-          year: "numeric"
-        })
-      }
-
-      setReviews(prev => [newReview, ...prev])
-
-    } catch (err: any) {
-      console.error("Error guardando reseña:", err)
-      alert(err.message)
-    }
-  }
-
-
-  const handleUpdateReview = async (updated: {
-    rating: number
-    comment: string
-    wasPresent: boolean
-  }) => {
-    if (!currentUserId) return
-
-    try {
-      const { error } = await upsertReview(setId, updated)
-      if (error) throw new Error(error)
-
-      setReviews(prev =>
-        prev.map(r =>
-          r.userId === currentUserId
-            ? {
-                ...r,
-                rating: updated.rating,
-                comment: updated.comment,
-                wasPresent: updated.wasPresent,
-                date: new Date().toLocaleDateString("es-ES", {
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                })
-              }
-            : r
-        )
-      )
-
-      alert("Reseña actualizada correctamente.")
-
-    } catch (e: any) {
-      console.error("Error editando reseña:", e.message)
-      alert("Error editando reseña: " + e.message)
-    }
-  }
+  const { set, reviews } = data
+  const mine = me ? reviews.find((r) => r.userId === me.id) ?? null : null
+  const others = reviews.filter((r) => r.userId !== me?.id)
+  const present = reviews.filter((r) => r.wasPresent).length
+  const avg = reviews.length ? reviews.reduce((a, r) => a + r.rating, 0) / reviews.length : 0
+  const dist = Array.from({ length: 10 }, (_, i) => reviews.filter((r) => r.rating === 10 - i).length)
+  const maxDist = Math.max(1, ...dist)
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-[100dvh]">
       <Navbar />
 
-      <main className="container mx-auto px-4 py-8">
-        {loading ? (
-          <div className="animate-pulse space-y-4">
-            <div className="h-8 w-1/2 rounded bg-muted" />
-            <div className="h-64 w-full rounded bg-muted" />
-            <div className="h-4 w-1/3 rounded bg-muted" />
+      <main className="container-rv pb-20 pt-6 md:pt-10">
+        <div className="grid gap-8 lg:grid-cols-12 lg:gap-12">
+          {/* Reproductor */}
+          <div className="min-w-0 lg:col-span-7">
+            <SetPlayer set={set} />
           </div>
-        ) : error ? (
-          <div className="text-destructive">⚠️ {error}</div>
-        ) : !setData ? (
-          <div>No encontrado.</div>
-        ) : (
-          <>
-            <div className="mb-8 grid gap-6 sm:grid-cols-12">
-              <div className="sm:col-span-8">
-                <div className="relative h-[300px] sm:h-[350px] overflow-hidden rounded-xl bg-muted">
-                  <div className="relative w-full h-full" style={{ aspectRatio: aspect }}>
-                    {finalThumb ? (
-                      <img
-                        src={finalThumb}
-                        alt={`${setData.title} – ${setData.artist}`}
-                        className="absolute inset-0 h-full w-full object-cover object-center blur-[4px] scale-[1.05]"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-muted-foreground bg-muted">
-                        <span className="text-sm">Sin imagen</span>
-                      </div>
-                    )}
-                  </div>
 
-                  <div className="absolute inset-0 bg-gradient-to-t from-background via-background/40 to-transparent" />
-
-                  <div className="absolute bottom-4 left-4 right-4 sm:bottom-6 sm:left-6 sm:right-6">
-                    <div className="mb-3 flex flex-wrap items-center gap-2">
-                      <PlatformBadge platform={setData.platform} />
-                      {prettyDuration && (
-                        <Badge variant="secondary">{prettyDuration}</Badge>
-                      )}
-                      {setData.uploadedAt && (
-                        <Badge variant="secondary" className="bg-primary/20 text-primary">
-                          {prettyDate}
-                        </Badge>
-                      )}
-                    </div>
-
-                    <h1 className="mb-1 text-3xl sm:text-4xl font-bold">{setData.title}</h1>
-                    <p className="text-lg sm:text-xl text-muted-foreground">{setData.artist}</p>
-
-                    <div className="mt-4">
-                      <a
-                        href={setData.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-2 rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm font-medium shadow hover:bg-primary/80 transition-colors"
-                      >
-                        <Play className="h-4 w-4" />
-                        Go Listen
-                      </a>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="sm:col-span-4 grid gap-4">
-                <div className="flex items-center gap-3 rounded-lg border bg-card p-4">
-                  <Calendar className="h-5 w-5 text-primary" />
-                  <div>
-                    <p className="text-xs text-muted-foreground">Fecha</p>
-                    <p className="font-medium">{prettyDate}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 rounded-lg border bg-card p-4">
-                  <Users className="h-5 w-5 text-primary" />
-                  <div>
-                    <p className="text-xs text-muted-foreground">Reseñas</p>
-                    <p className="font-medium">{reviews.length} reseñas</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 rounded-lg border bg-card p-4">
-                  <Users className="h-5 w-5 text-primary" />
-                  <div>
-                    <p className="text-xs text-muted-foreground">Asistieron</p>
-                    <p className="font-medium">{presentCount} personas</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 rounded-lg border bg-card p-4">
-                  <Sparkles className="h-5 w-5 text-primary" />
-                  <div>
-                    <p className="text-sm text-muted-foreground">Valoración Media</p>
-                    <RatingStars rating={avgRating} size="lg" />
-                  </div>
-                </div>
-              </div>
+          {/* Información + nota */}
+          <aside className="min-w-0 lg:col-span-5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-muted-foreground tabular">
+              <span className="inline-flex items-center gap-1.5">
+                <PlatformIcon platform={set.platform} /> {platformName(set.platform)}
+              </span>
+              {set.uploadedAt ? <span>{niceMonth(set.uploadedAt)}</span> : null}
+              {set.durationSec ? <span>{formatDurationShort(set.durationSec)}</span> : null}
             </div>
 
-            {/* FORMULARIO */}
-            <div className="mb-8">
-              {userReview ? (
-                <div className="p-4 rounded-lg border border-border bg-card">
-                  <p className="mb-3 text-muted-foreground">
-                    Ya has publicado una reseña. Puedes editarla aquí:
+            <h1 className="mt-3 text-[clamp(1.5rem,2.6vw,2.1rem)] font-semibold leading-[1.12] tracking-[-0.03em] text-balance">
+              {set.title}
+            </h1>
+            <p className="mt-2 text-base text-muted-foreground">{set.artist}</p>
+
+            <div className="mt-6 flex flex-wrap gap-2">
+              <a
+                href={set.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-input bg-card px-3.5 text-sm transition-colors hover:bg-muted"
+              >
+                Abrir en {platformName(set.platform)} <ArrowUpRight className="h-4 w-4 text-muted-foreground" />
+              </a>
+              <a
+                href="#tu-resena"
+                className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition active:translate-y-px"
+              >
+                {mine ? "Editar mi reseña" : "Puntuar este set"}
+              </a>
+            </div>
+
+            {/* Nota */}
+            <section className="mt-8 rounded-2xl border border-border bg-card p-5" aria-label="Valoración">
+              <div className="flex items-end justify-between gap-6">
+                <div>
+                  <p className="eyebrow">Nota media</p>
+                  <p className="mt-2 flex items-baseline gap-1.5 font-mono tabular">
+                    <span className="text-5xl font-medium tracking-[-0.04em]">{reviews.length ? formatScore(Math.round(avg * 10) / 10) : "—"}</span>
+                    <span className="text-sm text-muted-foreground">/10</span>
                   </p>
-
-                  <ReviewForm
-                    onSubmit={handleUpdateReview}
-                  />
                 </div>
-              ) : (
-                <ReviewForm onSubmit={handleSubmitReview} />
-              )}
-            </div>
+                <div className="text-right text-sm text-muted-foreground">
+                  <p>
+                    <span className="font-mono text-foreground tabular">{reviews.length}</span>{" "}
+                    {reviews.length === 1 ? "reseña" : "reseñas"}
+                  </p>
+                  {present > 0 ? (
+                    <p className="mt-1 inline-flex items-center gap-1">
+                      <MapPin className="h-3.5 w-3.5 text-primary" />
+                      <span className="font-mono text-foreground tabular">{present}</span> estuvieron allí
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              <ScoreBar value={avg} className="mt-4" />
 
-            {/* LISTA DE REVIEWS */}
-            <div>
-              <h2 className="mb-6 text-2xl font-bold">Reseñas</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {reviews.map((review, idx) => (
-                  <ReviewCard
-                    key={idx}
-                    userName={review.userName}
-                    avatarUrl={review.avatarUrl}
-                    rating={review.rating}
-                    comment={review.comment}
-                    wasPresent={review.wasPresent}
-                    date={review.date}
+              {reviews.length > 1 ? (
+                <div className="mt-5 grid grid-cols-10 items-end gap-1.5" aria-label="Distribución de notas">
+                  {dist
+                    .slice()
+                    .reverse()
+                    .map((n, i) => (
+                      <div key={i} className="flex flex-col items-center gap-1.5">
+                        <div className="flex h-14 w-full items-end overflow-hidden rounded-sm bg-white/[0.04]">
+                          <div
+                            className="w-full rounded-sm bg-primary/80"
+                            style={{ height: `${(n / maxDist) * 100}%` }}
+                            title={`${n} × ${i + 1}`}
+                          />
+                        </div>
+                        <span className="font-mono text-[10px] text-ash tabular">{i + 1}</span>
+                      </div>
+                    ))}
+                </div>
+              ) : null}
+            </section>
+          </aside>
+        </div>
+
+        {/* Reseñas */}
+        <div className="mt-14 grid gap-10 lg:grid-cols-12 lg:gap-12">
+          <section id="tu-resena" className="min-w-0 scroll-mt-24 lg:col-span-5 lg:order-2">
+            <div className="lg:sticky lg:top-24">
+              <p className="eyebrow">{mine ? "Tu reseña" : "Tu turno"}</p>
+              <h2 className="mt-2 text-xl font-semibold tracking-[-0.02em]">{mine ? "Tu valoración" : "Puntúa este set"}</h2>
+              <div className="mt-4">
+                {me ? (
+                  <ReviewComposer
+                    setId={set.id}
+                    initial={mine ? { rating: mine.rating, comment: mine.comment, wasPresent: mine.wasPresent } : null}
                   />
-                ))}
-
-                {!reviews.length && (
-                  <p className="text-muted-foreground">Aún no hay reseñas. ¡Sé el primero!</p>
+                ) : (
+                  <div className="rounded-2xl border border-border bg-card p-5 text-sm text-muted-foreground">
+                    <Link href={`/login?redirectedFrom=/set/${set.id}`} className="font-medium text-foreground underline-offset-4 hover:underline">
+                      Inicia sesión
+                    </Link>{" "}
+                    para puntuar y comentar este set.
+                  </div>
                 )}
               </div>
             </div>
-          </>
-        )}
+          </section>
+
+          <section className="min-w-0 lg:col-span-7 lg:order-1" aria-labelledby="reviews-title">
+            <p className="eyebrow">Comunidad</p>
+            <h2 id="reviews-title" className="mt-2 text-xl font-semibold tracking-[-0.02em]">
+              Reseñas <span className="font-mono text-base font-normal text-muted-foreground tabular">{others.length}</span>
+            </h2>
+
+            {others.length === 0 ? (
+              <p className="mt-4 rounded-2xl border border-dashed border-border px-5 py-10 text-center text-sm text-muted-foreground">
+                {mine ? "De momento solo está tu reseña." : "Nadie ha reseñado este set todavía. Puedes ser el primero."}
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-border border-y border-border">
+                {others.map((r) => (
+                  <li key={r.userId} className="flex gap-3.5 py-5">
+                    <Link href={`/profile/${r.username}`} className="shrink-0">
+                      <UserAvatar name={r.userName} src={r.avatarUrl} className="h-9 w-9" />
+                    </Link>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 text-sm">
+                          <Link href={`/profile/${r.username}`} className="font-medium hover:underline underline-offset-4">
+                            {r.userName}
+                          </Link>
+                          <span className="ml-2 font-mono text-xs text-ash tabular">{timeAgo(r.createdAt)}</span>
+                        </div>
+                        <RatingChip value={r.rating} size="md" />
+                      </div>
+                      {r.wasPresent ? <WasThere className="mt-1.5" /> : null}
+                      {r.comment ? (
+                        <p className="mt-2 max-w-[65ch] whitespace-pre-line text-[15px] leading-relaxed text-foreground/85">{r.comment}</p>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
       </main>
     </div>
   )

@@ -1,140 +1,95 @@
 import { redirect } from "next/navigation"
 import { Navbar } from "@/components/navbar"
+import SearchUsers from "@/components/search-users"
+import { ReviewList } from "@/components/review-row"
+import { UserAvatar } from "@/components/user-avatar"
 import { getUser } from "@/lib/auth"
 import { query } from "@/lib/db"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Card, CardContent } from "@/components/ui/card"
-import { Separator } from "@/components/ui/separator"
-import SearchUsers from "@/components/search-users"
+import { getFriendsActivity } from "@/lib/actions"
+import Link from "next/link"
 
 export const dynamic = "force-dynamic"
+export const metadata = { title: "Amigos" }
 
 export default async function FriendsPage() {
   const user = await getUser()
   if (!user) redirect("/login")
 
-  // Últimas reseñas de la gente a la que sigo
-  const rows = await query(
-    `SELECT r.id, r.rating, r.comment, r.created_at, r.set_id,
-            p.id AS p_id, p.display_name, p.username::text, p.avatar_url
-       FROM follows f
-       JOIN reviews r  ON r.user_id = f.following_id
-       JOIN profiles p ON p.id = r.user_id
-      WHERE f.follower_id = $1
-      ORDER BY r.created_at DESC
-      LIMIT 20`,
-    [user.id]
-  )
-  const friendReviews = rows.map((r) => ({
-    id: r.id, rating: r.rating, comment: r.comment, created_at: r.created_at, set_id: r.set_id,
-    profiles: { id: r.p_id, display_name: r.display_name, username: r.username, avatar_url: r.avatar_url },
-  }))
-
-  let setsById: Record<string, any> = {}
-  if (friendReviews.length > 0) {
-    const unique = [...new Set(friendReviews.map((r) => r.set_id))]
-    const sets = await query("SELECT id, title, artist_name, thumbnail_url, platform FROM dj_sets WHERE id = ANY($1::uuid[])", [unique])
-    setsById = Object.fromEntries(sets.map((s) => [s.id, s]))
-  }
+  const [activity, following] = await Promise.all([
+    getFriendsActivity(30),
+    query<{ username: string; display_name: string | null; avatar_url: string | null }>(
+      `SELECT p.username::text, p.display_name, p.avatar_url
+         FROM follows f JOIN profiles p ON p.id = f.following_id
+        WHERE f.follower_id = $1 ORDER BY f.created_at DESC`,
+      [user.id]
+    ),
+  ])
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-[100dvh]">
       <Navbar />
-
-      <main className="max-w-6xl mx-auto px-4 py-8 space-y-10">
-
-        <h1 className="text-2xl font-bold mb-4">Añadir Amigos</h1>
-
-        <SearchUsers currentUserId={user.id} />
-
-        <Separator className="my-8" />
-
-        <section>
-          <h2 className="text-lg font-semibold mb-4">Actividad reciente</h2>
-
-          {friendReviews.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              Tus amigos no han dejado reseñas todavía.
+      <main className="container-rv pb-20 pt-8 md:pt-12">
+        <div className="grid gap-10 lg:grid-cols-12 lg:gap-12">
+          <section className="min-w-0 lg:col-span-8" aria-labelledby="activity-title">
+            <p className="eyebrow">Amigos</p>
+            <h1 id="activity-title" className="mt-2 text-2xl font-semibold tracking-[-0.03em] md:text-3xl">
+              Lo que están escuchando
+            </h1>
+            <p className="mt-2 max-w-[55ch] text-sm text-muted-foreground">
+              Las últimas reseñas de la gente a la que sigues.
             </p>
-          ) : (
-            <div className="space-y-4">
-              {friendReviews.map((review) => {
-                const set = setsById[review.set_id]
 
-                return (
-                  <div
-                    key={review.id}
-                    className="flex gap-4 border rounded-lg bg-card p-4"
-                  >
-                    {/* SET THUMBNAIL */}
-                    {set?.thumbnail_url ? (
-                      <img
-                        src={set.thumbnail_url}
-                        alt={set.title}
-                        className="w-20 h-20 rounded-md object-cover bg-muted"
-                      />
-                    ) : (
-                      <div className="w-20 h-20 bg-muted flex items-center justify-center text-xs rounded-md">
-                        IMG
-                      </div>
-                    )}
-
-                    {/* CONTENT */}
-                    <div className="flex-1">
-
-                      {/* USER */}
-                      <a
-                        href={`/profile/${review.profiles?.username}`}
-                        className="flex items-center gap-2 mb-1 hover:underline"
-                      >
-                        <Avatar className="h-6 w-6">
-                          <AvatarImage src={review.profiles?.avatar_url || ""} />
-                          <AvatarFallback>
-                            {review.profiles?.display_name
-                              ?.slice(0, 2)
-                              .toUpperCase() ?? "??"}
-                          </AvatarFallback>
-                        </Avatar>
-
-                        <span className="font-medium text-sm">
-                          {review.profiles?.display_name}
-                        </span>
-                      </a>
-
-                      {/* SET TITLE */}
-                      <a
-                        href={`/set/${set?.id}`}
-                        className="font-semibold text-lg hover:underline"
-                      >
-                        {set?.title ?? "Set desconocido"}
-                      </a>
-
-                      {/* RATING */}
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className="text-xl font-bold">
-                          {Number(review.rating).toFixed(1).replace(".0", "")}
-                        </span>
-                        <span className="text-xs text-muted-foreground">/10</span>
-                      </div>
-
-                      {/* COMMENT */}
-                      {review.comment ? (
-                        <p className="text-sm text-muted-foreground mt-2">
-                          {review.comment}
-                        </p>
-                      ) : (
-                        <p className="text-xs italic text-muted-foreground mt-2">
-                          Sin comentario
-                        </p>
-                      )}
-                    </div>
-
-                  </div>
-                )
-              })}
+            <div className="mt-6">
+              {activity.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-border px-6 py-14 text-center">
+                  <p className="font-medium">
+                    {following.length === 0 ? "Aún no sigues a nadie." : "Tus amigos todavía no han reseñado nada."}
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {following.length === 0
+                      ? "Busca a alguien por su nombre o @usuario y síguelo para ver aquí su actividad."
+                      : "Cuando lo hagan, sus reseñas aparecerán aquí."}
+                  </p>
+                </div>
+              ) : (
+                <ReviewList items={activity} />
+              )}
             </div>
-          )}
-        </section>
+          </section>
+
+          <aside className="min-w-0 lg:col-span-4">
+            <div className="lg:sticky lg:top-24">
+              <h2 className="text-sm font-medium">Buscar personas</h2>
+              <div className="mt-3">
+                <SearchUsers currentUserId={user.id} />
+              </div>
+
+              <h2 className="mt-10 flex items-baseline gap-2 text-sm font-medium">
+                Siguiendo <span className="font-mono text-xs text-muted-foreground tabular">{following.length}</span>
+              </h2>
+              {following.length === 0 ? (
+                <p className="mt-3 text-sm text-muted-foreground">Nadie todavía.</p>
+              ) : (
+                <ul className="mt-3 space-y-1">
+                  {following.map((f) => (
+                    <li key={f.username}>
+                      <Link
+                        href={`/profile/${f.username}`}
+                        className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-white/[0.04]"
+                      >
+                        <UserAvatar name={f.display_name || f.username} src={f.avatar_url} className="h-8 w-8" />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm">{f.display_name || f.username}</span>
+                          <span className="block truncate font-mono text-xs text-muted-foreground">@{f.username}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </aside>
+        </div>
       </main>
     </div>
   )

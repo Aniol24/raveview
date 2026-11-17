@@ -1,36 +1,33 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Raveview
 
-## Getting Started
+Reseñas de DJ sets (YouTube y SoundCloud): nota del 1 al 10, "estuve allí", seguir a amigos.
 
-First, run the development server:
+- **Stack:** Next.js 15 (App Router, server actions) · Postgres 17 · auth propia (scrypt + sesiones en BD).
+- **Diseño:** ver [`DESIGN.md`](./DESIGN.md) (Geist / Geist Mono, un único acento `#C8EB6A`).
+- **Esquema BD:** [`db/schema.sql`](./db/schema.sql) (se aplica solo al crear el volumen).
+
+## Producción (servidor)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+docker compose up -d --build        # web en 127.0.0.1:3010 + Postgres (sin puertos publicados)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Hacer admin a un usuario (solo los admins añaden sets):
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+docker exec raveview-db psql -U raveview -d raveview -c "UPDATE profiles SET is_admin=true WHERE username='USUARIO'"
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Desarrollo
 
-## Learn More
+Base de datos aparte (`raveview_dev`) en el mismo contenedor y `next dev` en 127.0.0.1:3011:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+# una vez: crear la BD de desarrollo
+docker exec raveview-db psql -U raveview -c 'CREATE DATABASE raveview_dev'
+docker exec -i raveview-db psql -U raveview -d raveview_dev < db/schema.sql
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+# .env.development.local → DATABASE_URL=postgres://raveview:…@raveview-db:5432/raveview_dev
+docker run -d --name raveview-dev --network raveview_default --user $(id -u):$(id -g) -e HOME=/tmp \
+  -v "$PWD:/app" -w /app -p 127.0.0.1:3011:3011 node:22-bookworm-slim node_modules/.bin/next dev -p 3011 -H 0.0.0.0
+```

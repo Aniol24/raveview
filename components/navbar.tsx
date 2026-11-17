@@ -3,218 +3,174 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
-import { Home, Users, PlusCircle, LogOut, Menu, X, Compass } from "lucide-react"
-import { getMe, logout } from "@/lib/actions"
-import { Button } from "@/components/ui/button"
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
+import { Home, Compass, Users, Plus, LogOut, User, Search } from "lucide-react"
+import { getMe, logout, type Me } from "@/lib/actions"
+import { Logo } from "@/components/logo"
+import { UserAvatar } from "@/components/user-avatar"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { cn } from "@/lib/utils"
 
+const LINKS = [
+  { href: "/", label: "Inicio", icon: Home },
+  { href: "/discovery", label: "Descubrir", icon: Compass },
+  { href: "/friends", label: "Amigos", icon: Users },
+]
 
-interface UserProfile {
-  id: string
-  display_name: string
-  avatar_url?: string | null
-  is_admin?: boolean
-}
+const isActive = (pathname: string, href: string) =>
+  href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/")
 
 export function Navbar() {
   const router = useRouter()
-  const [loading, setLoading] = useState(true)
-  const [profile, setProfile] = useState<UserProfile | null>(null)
-  const [mobileOpen, setMobileOpen] = useState(false)
-
   const pathname = usePathname()
+  const [me, setMe] = useState<Me | null>(null)
+  const [loaded, setLoaded] = useState(false)
 
   // Se recarga al cambiar de ruta (p. ej. tras login/logout, que redirigen)
   useEffect(() => {
     let cancelled = false
     getMe()
-      .then((me) => { if (!cancelled) setProfile(me ? { ...me, display_name: me.display_name ?? me.username } : null) })
-      .catch(() => { if (!cancelled) setProfile(null) })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
+      .then((m) => !cancelled && setMe(m))
+      .catch(() => !cancelled && setMe(null))
+      .finally(() => !cancelled && setLoaded(true))
+    return () => {
+      cancelled = true
+    }
   }, [pathname])
-
-  // Cierra el menú móvil al cambiar de ruta (por si navegas con Link)
-  useEffect(() => {
-    if (!mobileOpen) return
-    const close = () => setMobileOpen(false)
-    // workaround simple: cerrar en cualquier "popstate"
-    window.addEventListener("popstate", close)
-    return () => window.removeEventListener("popstate", close)
-  }, [mobileOpen])
 
   const onLogout = async () => {
     await logout().catch(() => {})
-    setProfile(null)
-    setMobileOpen(false)
+    setMe(null)
     router.push("/login")
     router.refresh()
   }
 
-  const closeMobile = () => setMobileOpen(false)
+  const name = me?.display_name || me?.username || ""
 
   return (
-    <nav className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="container mx-auto px-4">
-        <div className="flex h-16 items-center justify-between">
-          <Link
-            href="/"
-            className="flex items-center gap-2 transition-colors hover:text-primary"
-            onClick={closeMobile}
-          >
-            <span className="text-xl font-bold tracking-tight">RAVEVIEW</span>
+    <>
+      <header className="sticky top-0 z-50 border-b border-border bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/65">
+        <div className="container-rv flex h-14 items-center gap-6 md:h-16">
+          <Link href="/" className="shrink-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Raveview, inicio">
+            <Logo />
           </Link>
 
-          {loading ? (
-            <div className="h-9 w-40 rounded-md bg-muted animate-pulse" />
-          ) : profile ? (
-            <>
-              {/* DESKTOP */}
-              <div className="hidden md:flex items-center gap-3">
-                <Link href="/">
-                  <Button variant="ghost" size="sm" className="gap-2">
-                    <Home className="h-4 w-4" />
-                    <span>Principal</span>
-                  </Button>
-                </Link>
-
-                <Link href="/discovery">
-                  <Button variant="ghost" size="sm" className="gap-2">
-                    <Compass className="h-4 w-4" />
-                    <span>Descubrir</span>
-                  </Button>
-                </Link>
-
-                <Link href="/friends">
-                  <Button variant="ghost" size="sm" className="gap-2">
-                    <Users className="h-4 w-4" />
-                    <span>Amigos</span>
-                  </Button>
-                </Link>
-
-                {profile.is_admin && (
-                  <Link href="/set/new">
-                    <Button variant="ghost" size="sm" className="gap-2">
-                      <PlusCircle className="h-4 w-4" />
-                      <span>Nuevo set</span>
-                    </Button>
-                  </Link>
+          <nav className="hidden items-center gap-1 md:flex" aria-label="Principal">
+            {LINKS.map(({ href, label }) => (
+              <Link
+                key={href}
+                href={href}
+                aria-current={isActive(pathname, href) ? "page" : undefined}
+                className={cn(
+                  "rounded-lg px-3 py-2 text-sm transition-colors",
+                  isActive(pathname, href)
+                    ? "text-foreground"
+                    : "text-muted-foreground hover:text-foreground hover:bg-white/[0.04]"
                 )}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
 
-                <div className="flex items-center gap-3 ml-2">
-                  <Link href="/profile" className="inline-flex">
-                    <Avatar className="h-9 w-9 border border-border hover:ring-2 hover:ring-primary transition-all">
-                      {profile.avatar_url ? (
-                        <AvatarImage src={profile.avatar_url} alt={profile.display_name} />
-                      ) : (
-                        <AvatarFallback>
-                          {profile.display_name?.[0]?.toUpperCase() ?? "U"}
-                        </AvatarFallback>
-                      )}
-                    </Avatar>
-                  </Link>
-
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="text-muted-foreground hover:text-destructive"
-                    onClick={onLogout}
-                    aria-label="Cerrar sesión"
-                  >
-                    <LogOut className="h-5 w-5" />
-                  </Button>
-                </div>
-
-                
-                
-              </div>
-
-              {/* MOBILE */}
-              <div className="flex md:hidden items-center gap-2">
-                <Link href="/profile" className="inline-flex" onClick={closeMobile}>
-                  <Avatar className="h-9 w-9 border border-border">
-                    {profile.avatar_url ? (
-                      <AvatarImage src={profile.avatar_url} alt={profile.display_name} />
-                    ) : (
-                      <AvatarFallback>{profile.display_name?.[0]?.toUpperCase() ?? "U"}</AvatarFallback>
-                    )}
-                  </Avatar>
-                </Link>
-
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={mobileOpen ? "Cerrar menú" : "Abrir menú"}
-                  onClick={() => setMobileOpen((v) => !v)}
-                >
-                  {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-                </Button>
-              </div>
-            </>
-          ) : (
-            <Link href="/login">
-              <Button variant="default" size="sm">
-                Iniciar Sesión
-              </Button>
+          <div className="ml-auto flex items-center gap-2">
+            <Link
+              href="/discovery"
+              className="hidden h-9 w-56 items-center gap-2 rounded-lg border border-input bg-card px-3 text-sm text-ash transition-colors hover:border-white/20 hover:text-muted-foreground lg:flex"
+            >
+              <Search className="h-4 w-4" />
+              Buscar sets o artistas
             </Link>
+
+            {me?.is_admin ? (
+              <Link
+                href="/set/new"
+                className="hidden h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition active:translate-y-px md:inline-flex"
+              >
+                <Plus className="h-4 w-4" />
+                Añadir set
+              </Link>
+            ) : null}
+
+            {!loaded ? (
+              <div className="h-8 w-8 rounded-full bg-muted" />
+            ) : me ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  className="rounded-full outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label="Menú de usuario"
+                >
+                  <UserAvatar name={name} src={me.avatar_url} className="h-8 w-8" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuLabel className="font-normal">
+                    <div className="truncate text-sm font-medium">{name}</div>
+                    <div className="truncate font-mono text-xs text-muted-foreground">@{me.username}</div>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link href="/profile">
+                      <User className="h-4 w-4" /> Mi perfil
+                    </Link>
+                  </DropdownMenuItem>
+                  {me.is_admin ? (
+                    <DropdownMenuItem asChild className="md:hidden">
+                      <Link href="/set/new">
+                        <Plus className="h-4 w-4" /> Añadir set
+                      </Link>
+                    </DropdownMenuItem>
+                  ) : null}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={onLogout}>
+                    <LogOut className="h-4 w-4" /> Cerrar sesión
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <Link
+                href="/login"
+                className="inline-flex h-9 items-center rounded-lg border border-input bg-card px-3.5 text-sm font-medium transition-colors hover:bg-muted"
+              >
+                Entrar
+              </Link>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Barra de pestañas inferior (móvil) */}
+      <nav
+        aria-label="Principal"
+        className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-background/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+      >
+        <div className="grid h-16 grid-cols-4">
+          {[...LINKS, { href: me ? "/profile" : "/login", label: me ? "Perfil" : "Entrar", icon: User }].map(
+            ({ href, label, icon: Icon }) => {
+              const active = isActive(pathname, href)
+              return (
+                <Link
+                  key={label}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-1 text-[11px] transition-colors",
+                    active ? "text-foreground" : "text-ash"
+                  )}
+                >
+                  <Icon className={cn("h-5 w-5", active && "text-primary")} strokeWidth={active ? 2.2 : 1.8} />
+                  {label}
+                </Link>
+              )
+            }
           )}
         </div>
-
-        {/* PANEL MOBILE (dropdown) */}
-        {!loading && profile && (
-          <div
-            className={[
-              "md:hidden overflow-hidden transition-[max-height,opacity] duration-200",
-              mobileOpen ? "max-h-96 opacity-100" : "max-h-0 opacity-0",
-            ].join(" ")}
-          >
-            <div className="pb-4 pt-2">
-              <div className="grid gap-2">
-                <Link href="/" onClick={closeMobile}>
-                  <Button variant="ghost" className="w-full justify-start gap-2">
-                    <Home className="h-4 w-4" />
-                    Principal
-                  </Button>
-                </Link>
-
-                <Link href="/discovery">
-                  <Button variant="ghost" size="sm" className="gap-2">
-                    <Compass className="h-4 w-4" />
-                    <span>Descubrir</span>
-                  </Button>
-                </Link>
-
-                <Link href="/friends" onClick={closeMobile}>
-                  <Button variant="ghost" className="w-full justify-start gap-2">
-                    <Users className="h-4 w-4" />
-                    Amigos
-                  </Button>
-                </Link>
-
-                {profile.is_admin && (
-                  <Link href="/set/new" onClick={closeMobile}>
-                    <Button variant="ghost" className="w-full justify-start gap-2">
-                      <PlusCircle className="h-4 w-4" />
-                      Nuevo set
-                    </Button>
-                  </Link>
-                )}
-
-                <div className="my-1 border-t border-border" />
-
-                <Button
-                  variant="ghost"
-                  className="w-full justify-start gap-2 text-destructive hover:text-destructive"
-                  onClick={onLogout}
-                >
-                  <LogOut className="h-4 w-4" />
-                  Cerrar sesión
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </nav>
+      </nav>
+    </>
   )
 }

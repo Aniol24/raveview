@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { searchUsers } from "@/lib/actions"
 import { cn } from "@/lib/utils"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Search } from "lucide-react"
+import { UserAvatar } from "@/components/user-avatar"
 
 type UserRow = {
   id: string
@@ -90,6 +91,7 @@ export default function SearchUsers({ currentUserId }: { currentUserId: string }
   return (
     <div ref={wrapRef} className="relative w-full max-w-xl">
       <div className="relative">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ash" />
         <input
           ref={inputRef}
           value={q}
@@ -98,10 +100,11 @@ export default function SearchUsers({ currentUserId }: { currentUserId: string }
             if (results.length > 0 || hint) setOpen(true)
           }}
           onKeyDown={onKeyDown}
-          placeholder="Buscar amigos…"
+          placeholder="Busca por nombre o @usuario"
+          aria-label="Buscar personas"
           className={cn(
-            "w-full rounded-md border bg-background px-3 py-2 text-sm outline-none",
-            "focus:ring-2 focus:ring-primary/30"
+            "h-11 w-full rounded-xl border border-input bg-card pl-10 pr-24 text-[15px] outline-none transition placeholder:text-ash",
+            "focus:border-white/25 focus:ring-2 focus:ring-ring"
           )}
           aria-expanded={open}
           aria-controls="search-users-dropdown"
@@ -118,7 +121,7 @@ export default function SearchUsers({ currentUserId }: { currentUserId: string }
         <div
           id="search-users-dropdown"
           className={cn(
-            "absolute z-50 mt-2 w-full overflow-hidden rounded-md border bg-popover shadow-lg",
+            "absolute z-50 mt-2 w-full overflow-hidden rounded-xl border border-input bg-popover shadow-2xl shadow-black/50",
             "max-h-80"
           )}
         >
@@ -144,9 +147,9 @@ export default function SearchUsers({ currentUserId }: { currentUserId: string }
                     <Link
                       href={href}
                       className={cn(
-                        "flex items-center gap-3 px-3 py-2 text-sm",
-                        "hover:bg-muted/60",
-                        idx === activeIndex && "bg-muted/60"
+                        "flex items-center gap-3 px-3 py-2.5 text-sm",
+                        "hover:bg-white/[0.05]",
+                        idx === activeIndex && "bg-white/[0.05]"
                       )}
                       onClick={() => {
                         setOpen(false)
@@ -154,14 +157,11 @@ export default function SearchUsers({ currentUserId }: { currentUserId: string }
                       }}
                       onMouseEnter={() => setActiveIndex(idx)}
                     >
-                      <Avatar className="h-7 w-7">
-                        <AvatarImage src={u.avatar_url ?? ""} alt={name} />
-                        <AvatarFallback>{name.slice(0, 2).toUpperCase()}</AvatarFallback>
-                      </Avatar>
+                      <UserAvatar name={name} src={u.avatar_url} className="h-8 w-8" />
 
                       <div className="min-w-0">
                         <div className="truncate font-medium">{name}</div>
-                        <div className="truncate text-xs text-muted-foreground">{sub}</div>
+                        <div className="truncate font-mono text-xs text-muted-foreground">{sub}</div>
                       </div>
                     </Link>
                   </li>

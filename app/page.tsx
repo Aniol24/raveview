@@ -1,140 +1,107 @@
-"use client"
-
-import { useEffect, useState } from "react"
 import Image from "next/image"
-import { useRouter } from "next/navigation"
+import Link from "next/link"
+import { ArrowRight, Search } from "lucide-react"
 import { Navbar } from "@/components/navbar"
-import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
-import { Search, Loader2 } from "lucide-react"
-import type { DjSet } from "@/lib/types"
-import { FeedMasonry } from "@/components/feed-masonry"
-import { getTopSets } from "@/lib/actions"
+import { HomeFeed } from "@/components/home-feed"
+import { ReviewList } from "@/components/review-row"
+import { getMe, getRecentReviews, getRecentSets, getTopSets } from "@/lib/actions"
 import wallpaper from "@/public/img/wallpaper.jpg"
-import logoWhite from "@/public/logo/white.png"
 
-export default function HomePage() {
-  const router = useRouter()
+export const dynamic = "force-dynamic"
 
-  const [searchQuery, setSearchQuery] = useState("")
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [sets, setSets] = useState<DjSet[]>([])
-
-  useEffect(() => {
-    let cancelled = false
-    async function load() {
-      setLoading(true)
-      setError(null)
-      try {
-        const mapped: DjSet[] = await getTopSets(20)
-
-        if (!cancelled) setSets(mapped)
-      } catch (e: any) {
-        if (!cancelled) setError(e?.message ?? "Error cargando el feed")
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-    load()
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const goDiscovery = () => {
-    const q = searchQuery.trim()
-    if (!q) return
-    router.push(`/discovery?q=${encodeURIComponent(q)}`)
-  }
+export default async function HomePage() {
+  const [top, recent, reviews, me] = await Promise.all([
+    getTopSets(30),
+    getRecentSets(0, 30),
+    getRecentReviews(6),
+    getMe(),
+  ])
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-[100dvh]">
       <Navbar />
 
-      {/* HERO */}
-      <section className="relative h-[60vh] w-full overflow-hidden">
-        <Image
-          src={wallpaper}
-          alt="Raveview background"
-          fill
-          className="object-cover object-center"
-          priority
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/60 to-background backdrop-blur-sm" />
-
-        <div className="relative z-10 flex flex-col items-center justify-center h-full text-center px-4">
-          <Image
-            src={logoWhite}
-            alt="Raveview Logo"
-            width={180}
-            height={180}
-            className="mb-6 drop-shadow-lg"
-            priority
-          />
-          <h1 className="text-5xl sm:text-6xl font-extrabold tracking-tight text-white drop-shadow-lg">
-            RAVEVIEW
+      {/* Cabecera */}
+      <section className="container-rv grid gap-8 pb-10 pt-10 md:pt-16 lg:grid-cols-12 lg:items-end lg:gap-12 lg:pb-14">
+        <div className="min-w-0 lg:col-span-7">
+          <p className="eyebrow">Reseñas de DJ sets</p>
+          <h1 className="mt-4 max-w-[18ch] text-[clamp(2.1rem,5vw,3.6rem)] font-semibold leading-[1.02] tracking-[-0.035em]">
+            Escucha sets. Puntúalos. Mira qué escuchan tus amigos.
           </h1>
+          <p className="mt-5 max-w-[52ch] text-[15px] leading-relaxed text-muted-foreground md:text-base">
+            Sesiones de YouTube y SoundCloud, puntuadas del 1 al 10 por gente que las ha escuchado entera, o que estaba
+            en la pista.
+          </p>
+
+          <form action="/discovery" className="mt-8 flex max-w-xl gap-2" role="search">
+            <label className="relative flex-1">
+              <span className="sr-only">Buscar sets</span>
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ash" />
+              <input
+                name="q"
+                type="search"
+                placeholder="Busca un DJ, un club, un festival…"
+                className="h-12 w-full rounded-xl border border-input bg-card pl-10 pr-4 text-[15px] outline-none transition placeholder:text-ash focus:border-white/25 focus:ring-2 focus:ring-ring"
+              />
+            </label>
+            <button
+              type="submit"
+              className="inline-flex h-12 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground transition active:translate-y-px"
+            >
+              Buscar
+            </button>
+          </form>
+
+          {!me ? (
+            <p className="mt-4 text-sm text-muted-foreground">
+              <Link href="/login" className="text-foreground underline-offset-4 hover:underline">
+                Crea una cuenta
+              </Link>{" "}
+              para reseñar y seguir a otros.
+            </p>
+          ) : null}
+        </div>
+
+        <div className="relative hidden overflow-hidden rounded-2xl border border-border lg:col-span-5 lg:block">
+          <Image
+            src={wallpaper}
+            alt=""
+            priority
+            className="aspect-[5/4] w-full object-cover grayscale contrast-125"
+            sizes="40vw"
+          />
+          <div className="absolute inset-0 bg-gradient-to-tr from-background/80 via-background/10 to-transparent" />
         </div>
       </section>
 
-      <main className="w-full px-4 sm:px-6 lg:px-8 py-2">
-        {/* SEARCH (redirects to discovery) */}
-        <div className="mb-10 max-w-md mx-auto">
-          {/* Mobile: input + button */}
-          <div className="flex gap-2 sm:block">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="search"
-                placeholder="Buscar por DJ o título del set..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault()
-                    goDiscovery()
-                  }
-                }}
-                className="pl-10"
-                aria-label="Buscar sets"
-              />
-            </div>
+      {/* Grid */}
+      <section className="container-rv pb-16" aria-labelledby="feed-title">
+        <HomeFeed top={top} recent={recent} />
+      </section>
 
-            <Button
-              type="button"
-              onClick={goDiscovery}
-              className="sm:hidden"
-              disabled={!searchQuery.trim()}
-              aria-label="Buscar"
+      {/* Reseñas recientes */}
+      {reviews.length > 0 ? (
+        <section className="container-rv pb-20" aria-labelledby="recent-reviews">
+          <div className="mb-2 flex items-end justify-between gap-4">
+            <div>
+              <p className="eyebrow">Comunidad</p>
+              <h2 id="recent-reviews" className="mt-2 text-xl font-semibold tracking-[-0.02em] md:text-2xl">
+                Reseñas recientes
+              </h2>
+            </div>
+            <Link
+              href={me ? "/friends" : "/discovery"}
+              className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
-              <Search className="h-5 w-5" />
-            </Button>
+              {me ? "Tus amigos" : "Explorar"} <ArrowRight className="h-4 w-4" />
+            </Link>
           </div>
-        </div>
-
-        {/* FEED */}
-        <section className="max-w-screen-xl mx-auto">
-          <div className="mb-4 flex items-end justify-between">
-            <h2 className="text-2xl font-semibold">DJ Sets Destacados</h2>
+          <div className="mt-4 grid gap-x-12 lg:grid-cols-2">
+            <ReviewList items={reviews.slice(0, 3)} />
+            {reviews.length > 3 ? <ReviewList items={reviews.slice(3, 6)} /> : null}
           </div>
-
-          {loading ? (
-            <div className="py-16 flex items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              <span className="ml-2 text-sm text-muted-foreground">Cargando feed…</span>
-            </div>
-          ) : error ? (
-            <div className="py-12 text-center text-destructive">{error}</div>
-          ) : sets.length > 0 ? (
-            <FeedMasonry sets={sets} />
-          ) : (
-            <div className="py-12 text-center">
-              <p className="text-muted-foreground">No hay sets todavía.</p>
-            </div>
-          )}
         </section>
-      </main>
+      ) : null}
     </div>
   )
 }

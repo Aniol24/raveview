@@ -1,15 +1,12 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
-import Image from "next/image"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
-import { FeedMasonry } from "@/components/feed-masonry"
-import { getRecentSets, searchSets } from "@/lib/actions"
+import { Loader2, Search, X } from "lucide-react"
+import { FeedMasonry, FeedMasonrySkeleton } from "@/components/feed-masonry"
+import { Segmented } from "@/components/segmented"
+import { browseSets, type BrowsePlatform, type BrowseSort } from "@/lib/actions"
 import type { DjSet } from "@/lib/types"
-import { Search, Loader2 } from "lucide-react"
-import wallpaper from "@/public/img/wallpaper.jpg"
 
 const PAGE_SIZE = 30
 
@@ -18,87 +15,56 @@ export default function DiscoveryClient() {
   const sp = useSearchParams()
 
   const [query, setQuery] = useState((sp.get("q") ?? "").trim())
+  const [platform, setPlatform] = useState<BrowsePlatform>((sp.get("p") as BrowsePlatform) || "all")
+  const [sort, setSort] = useState<BrowseSort>((sp.get("sort") as BrowseSort) || "recent")
 
+  const [sets, setSets] = useState<DjSet[]>([])
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
+  const [hasMore, setHasMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const reqId = useRef(0)
 
-  const [results, setResults] = useState<DjSet[]>([])
-  const [fallbackSets, setFallbackSets] = useState<DjSet[]>([])
-  const [fallbackOffset, setFallbackOffset] = useState(0)
-  const [fallbackHasMore, setFallbackHasMore] = useState(true)
+  const q = query.trim()
+  const searching = q.length >= 2
 
-  const q = useMemo(() => query.trim(), [query])
-  const canSearch = q.length >= 2
+  // Mantener la URL sincronizada (compartible), sin recargar
+  useEffect(() => {
+    const p = new URLSearchParams()
+    if (q) p.set("q", q)
+    if (platform !== "all") p.set("p", platform)
+    if (sort !== "recent") p.set("sort", sort)
+    const next = p.toString()
+    if (next !== sp.toString()) router.replace(`/discovery${next ? `?${next}` : ""}`, { scroll: false })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, platform, sort])
 
+  const load = useCallback(
+    async (offset: number) => {
+      const id = ++reqId.current
+      const page = await browseSets({ q: searching ? q : "", platform, sort, offset, limit: PAGE_SIZE })
+      if (id !== reqId.current) return
+      setSets((prev) => (offset === 0 ? page : [...prev, ...page]))
+      setHasMore(page.length === PAGE_SIZE)
+    },
+    [q, searching, platform, sort]
+  )
 
   useEffect(() => {
-    setQuery((sp.get("q") ?? "").trim())
-  }, [sp])
-
-  const loadFallbackPage = async (offset: number, append: boolean) => {
-    const page = await getRecentSets(offset, PAGE_SIZE)
-    setFallbackHasMore(page.length === PAGE_SIZE)
-    setFallbackOffset(offset + page.length)
-    setFallbackSets((prev) => (append ? [...prev, ...page] : page))
-  }
-
-  const runSearchOrFallback = async () => {
     setLoading(true)
     setError(null)
+    const t = setTimeout(() => {
+      load(0)
+        .catch((e) => setError(e?.message ?? "Error cargando sets"))
+        .finally(() => setLoading(false))
+    }, 220)
+    return () => clearTimeout(t)
+  }, [load])
 
-    try {
-      if (!canSearch) {
-        setResults([])
-        await loadFallbackPage(0, false)
-        return
-      }
-
-      const found = await searchSets(q)
-      if (found.length > 0) {
-        setResults(found)
-      } else {
-        setResults([])
-        await loadFallbackPage(0, false)
-      }
-    } catch (e: any) {
-      setError(e?.message ?? "Error en discovery")
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    let cancelled = false
-    const t = setTimeout(async () => {
-      if (cancelled) return
-      await runSearchOrFallback()
-    }, 250)
-
-    return () => {
-      cancelled = true
-      clearTimeout(t)
-    }
-  }, [q])
-
-  const go = () => {
-    const next = query.trim()
-    if (!next) return
-    router.replace(`/discovery?q=${encodeURIComponent(next)}`)
-  }
-
-  const onSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    go()
-  }
-
-  const showingResults = results.length > 0
-
-  const loadMoreFallback = async () => {
-    if (!fallbackHasMore || loadingMore) return
+  const more = async () => {
     setLoadingMore(true)
     try {
-      await loadFallbackPage(fallbackOffset, true)
+      await load(sets.length)
     } catch (e: any) {
       setError(e?.message ?? "Error cargando más sets")
     } finally {
@@ -107,109 +73,99 @@ export default function DiscoveryClient() {
   }
 
   return (
-    <div>
-      <section className="relative h-[25vh] w-full overflow-hidden">
-        <Image
-          src={wallpaper}
-          alt="Discovery background"
-          fill
-          className="object-cover object-center"
-          priority
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/60 to-background backdrop-blur-sm" />
+    <main className="container-rv pb-20 pt-8 md:pt-12">
+      <p className="eyebrow">Descubrir</p>
+      <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em] md:text-3xl">
+        {searching ? (
+          <>
+            Resultados para <span className="text-primary">“{q}”</span>
+          </>
+        ) : (
+          "Todos los sets"
+        )}
+      </h1>
 
-        <div className="relative z-10 flex flex-col items-center justify-center h-full text-center px-4">
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white drop-shadow-lg">
-            DISCOVERY
-          </h1>
-          <p className="mt-2 text-sm text-white/80">
-            Busca y descubre sets por artista o título.
-          </p>
-        </div>
-      </section>
+      <div className="sticky top-14 z-30 -mx-[clamp(16px,4vw,40px)] mt-6 border-b border-border bg-background/85 px-[clamp(16px,4vw,40px)] py-3 backdrop-blur-xl md:top-16">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+          <form
+            role="search"
+            onSubmit={(e) => e.preventDefault()}
+            className="relative w-full md:max-w-md"
+          >
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ash" />
+            <input
+              type="search"
+              autoFocus={!q}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="DJ, título, club, festival…"
+              aria-label="Buscar sets"
+              className="h-11 w-full rounded-xl border border-input bg-card pl-10 pr-10 text-[15px] outline-none transition placeholder:text-ash focus:border-white/25 focus:ring-2 focus:ring-ring [&::-webkit-search-cancel-button]:hidden"
+            />
+            {query ? (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"
+                aria-label="Borrar búsqueda"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : null}
+          </form>
 
-      <main className="w-full px-4 sm:px-6 lg:px-8 py-6">
-        {/* SEARCH */}
-        <div className="mb-8 max-w-md mx-auto">
-          <div className="flex gap-2 sm:block">
-            <form onSubmit={onSubmit} className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="search"
-                placeholder="Buscar por DJ o título del set..."
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="pl-10"
-                aria-label="Buscar sets"
-              />
-            </form>
-
-            <Button
-              type="button"
-              onClick={go}
-              className="sm:hidden"
-              disabled={!query.trim()}
-              aria-label="Buscar"
-            >
-              <Search className="h-5 w-5" />
-            </Button>
+          <div className="flex flex-wrap items-center gap-2 md:ml-auto md:flex-nowrap">
+            <Segmented
+              value={platform}
+              onChange={setPlatform}
+              label="Plataforma"
+              options={[
+                { value: "all", label: "Todo" },
+                { value: "youtube", label: "YouTube" },
+                { value: "soundcloud", label: "SoundCloud" },
+              ]}
+            />
+            <Segmented
+              value={sort}
+              onChange={setSort}
+              label="Orden"
+              options={[
+                { value: "recent", label: "Recientes" },
+                { value: "top", label: "Mejor nota" },
+              ]}
+            />
           </div>
         </div>
+      </div>
 
-        {/* CONTENT */}
-        <section className="max-w-screen-xl mx-auto">
-          <div className="mb-4 flex items-end justify-between">
-            <h2 className="text-2xl font-semibold">
-              {showingResults ? "Resultados" : "Últimos subidos"}
-            </h2>
+      <div className="mt-6">
+        {loading ? (
+          <FeedMasonrySkeleton />
+        ) : error ? (
+          <p className="py-12 text-center text-destructive">{error}</p>
+        ) : sets.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border px-6 py-16 text-center">
+            <p className="font-medium">{searching ? `Nada para “${q}”.` : "No hay sets con estos filtros."}</p>
+            <p className="mt-1 text-sm text-muted-foreground">Prueba con el nombre del DJ o del evento, o quita filtros.</p>
           </div>
-
-          {loading ? (
-            <div className="py-16 flex items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              <span className="ml-2 text-sm text-muted-foreground">Cargando…</span>
-            </div>
-          ) : error ? (
-            <div className="py-12 text-center text-destructive">{error}</div>
-          ) : showingResults ? (
-            <FeedMasonry sets={results} />
-          ): canSearch ? (
-              <div className="py-20 text-center">
-              <p className="text-lg text-muted-foreground">
-              No se ha encontrado ningún dj set :(
-              </p>
-              </div>
-              ) : fallbackSets.length > 0 ? (
-            <>
-              <FeedMasonry sets={fallbackSets} />
-
-              <div className="mt-8 flex justify-center">
-                <Button
-                  variant="outline"
-                  onClick={loadMoreFallback}
-                  disabled={!fallbackHasMore || loadingMore}
-                  className="min-w-[220px]"
+        ) : (
+          <>
+            <FeedMasonry key={`${q}|${platform}|${sort}`} sets={sets} />
+            {hasMore ? (
+              <div className="mt-10 flex justify-center">
+                <button
+                  type="button"
+                  onClick={more}
+                  disabled={loadingMore}
+                  className="inline-flex h-10 min-w-[200px] items-center justify-center gap-2 rounded-lg border border-input bg-card px-4 text-sm transition-colors hover:bg-muted disabled:opacity-60"
                 >
-                  {loadingMore ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Cargando…
-                    </>
-                  ) : fallbackHasMore ? (
-                    "Cargar más"
-                  ) : (
-                    "No hay más sets"
-                  )}
-                </Button>
+                  {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : "Cargar más"}
+                </button>
               </div>
-            </>
-          ) : (
-            <div className="py-12 text-center">
-              <p className="text-muted-foreground">No hay sets todavía.</p>
-            </div>
-          )}
-        </section>
-      </main>
-    </div>
+            ) : null}
+          </>
+        )}
+      </div>
+    </main>
   )
 }
