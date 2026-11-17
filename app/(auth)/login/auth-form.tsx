@@ -90,9 +90,9 @@ export function AuthForm({ googleEnabled, initialError, next }: { googleEnabled:
   const regPassword = fReg.watch("password")
 
   return (
-    <div className="grid min-h-[100dvh] lg:grid-cols-2">
+    <div className="grid min-h-[100dvh] items-start lg:grid-cols-2">
       {/* Panel de marca */}
-      <div className="relative hidden overflow-hidden border-r border-border lg:block">
+      <div className="relative hidden h-[100dvh] overflow-hidden border-r border-border lg:sticky lg:top-0 lg:block">
         <motion.div
           className="absolute inset-0"
           initial={{ scale: 1.08 }}
@@ -122,7 +122,7 @@ export function AuthForm({ googleEnabled, initialError, next }: { googleEnabled:
       </div>
 
       {/* Formulario */}
-      <div className="flex flex-col px-[clamp(20px,6vw,64px)] py-8">
+      <div className="flex min-h-[100dvh] flex-col px-[clamp(20px,6vw,64px)] py-8">
         <Link href="/" className="w-fit lg:hidden" aria-label="Raveview, inicio">
           <Logo />
         </Link>
