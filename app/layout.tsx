@@ -21,7 +21,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" className={`dark ${geist.variable} ${geistMono.variable}`} suppressHydrationWarning>
+    <html lang="es" data-scroll-behavior="smooth" className={`dark ${geist.variable} ${geistMono.variable}`} suppressHydrationWarning>
       <body className="min-h-[100dvh] bg-background pb-[calc(4rem+env(safe-area-inset-bottom))] text-foreground antialiased md:pb-0">
         <Providers>
           {/* Navbar persistente: no se vuelve a montar al navegar (se oculta en /login) */}
